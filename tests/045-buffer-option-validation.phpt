@@ -83,6 +83,22 @@ unlink($path);
 $u = OnnxRuntime\Tensor::fromBuffer(pack('C*', 0, 1, 2), [3], 'uint8',
     ['cast' => 'float32']);
 echo "17 ", json_encode($u->toArray(), JSON_PRESERVE_ZERO_FRACTION), "\n";
+
+/* 18-23: option names are matched case-insensitively, so every message echoes
+ * the key as the caller wrote it - including the std > 0 check, which used to
+ * hard-code lowercase "std" while its neighbours printed the real key. */
+rejects('STD=0', fn() => OnnxRuntime\Tensor::fromBuffer($bytes, [3], 'uint8',
+    ['cast' => 'float32', 'STD' => 0]));
+rejects('Std=NAN', fn() => OnnxRuntime\Tensor::fromBuffer($bytes, [3], 'uint8',
+    ['cast' => 'float32', 'Std' => NAN]));
+rejects('MEAN=not-a-number', fn() => OnnxRuntime\Tensor::fromBuffer($bytes, [3], 'uint8',
+    ['cast' => 'float32', 'MEAN' => 'x']));
+rejects('Scale=NAN', fn() => OnnxRuntime\Tensor::fromBuffer($bytes, [3], 'uint8',
+    ['cast' => 'float32', 'Scale' => NAN]));
+rejects('CAST=1', fn() => OnnxRuntime\Tensor::fromBuffer($bytes, [3], 'uint8',
+    ['CAST' => 1]));
+rejects('LAYOUT=abc', fn() => OnnxRuntime\Tensor::fromBuffer($bytes, [3], 'uint8',
+    ['LAYOUT' => 'abc']));
 ?>
 --EXPECT--
 std=0 (int): ValueError: fromBuffer() option "std" must be greater than zero
@@ -103,3 +119,9 @@ fromStream scale=NAN: ValueError: fromStream() option "scale" must be a finite n
 15 stream position after rejected scale: 0
 16 [0.0,5.0,10.0] consumed 3 bytes
 17 [0.0,1.0,2.0]
+STD=0: ValueError: fromBuffer() option "STD" must be greater than zero
+Std=NAN: ValueError: fromBuffer() option "Std" must contain only finite numbers
+MEAN=not-a-number: ValueError: fromBuffer() option "MEAN" must be a number or a list of numbers
+Scale=NAN: ValueError: fromBuffer() option "Scale" must be a finite number
+CAST=1: ValueError: fromBuffer() option "CAST" must be a dtype string
+LAYOUT=abc: ValueError: fromBuffer() option "LAYOUT" must be "hwc", "chw" or "none", got "abc"

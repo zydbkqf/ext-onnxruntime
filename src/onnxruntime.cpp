@@ -7,6 +7,7 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <random>
 #include <string>
 #include <utility>
 
@@ -1060,6 +1061,37 @@ ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_onnx_tensor_from_array, 0, 1,
     ZEND_ARG_TYPE_INFO(0, dtype, IS_STRING, 1)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_onnx_tensor_from_flat, 0, 1,
+                                       OnnxRuntime\\Tensor, 0)
+    ZEND_ARG_TYPE_INFO(0, values, IS_ARRAY, 0)
+    ZEND_ARG_TYPE_INFO(0, dtype, IS_STRING, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_onnx_tensor_reshape, 0, 1,
+                                       OnnxRuntime\\Tensor, 0)
+    ZEND_ARG_TYPE_INFO(0, shape, IS_ARRAY, 0)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_onnx_tensor_zeros, 0, 1,
+                                       OnnxRuntime\\Tensor, 0)
+    ZEND_ARG_TYPE_INFO(0, shape, IS_ARRAY, 0)
+    ZEND_ARG_TYPE_INFO(0, dtype, IS_STRING, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_onnx_tensor_fill, 0, 2,
+                                       OnnxRuntime\\Tensor, 0)
+    ZEND_ARG_TYPE_INFO(0, value, IS_MIXED, 0)
+    ZEND_ARG_TYPE_INFO(0, shape, IS_ARRAY, 0)
+    ZEND_ARG_TYPE_INFO(0, dtype, IS_STRING, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_onnx_tensor_random, 0, 1,
+                                       OnnxRuntime\\Tensor, 0)
+    ZEND_ARG_TYPE_INFO(0, shape, IS_ARRAY, 0)
+    ZEND_ARG_TYPE_INFO(0, dtype, IS_STRING, 1)
+    ZEND_ARG_TYPE_INFO(0, seed, IS_LONG, 1)
+ZEND_END_ARG_INFO()
+
 ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_onnx_tensor_from_buffer, 0, 2,
                                        OnnxRuntime\\Tensor, 0)
     ZEND_ARG_TYPE_INFO(0, buffer, IS_STRING, 0)
@@ -1401,6 +1433,29 @@ PHP_METHOD(OnnxRuntime_Tensor, __construct) {
     RETURN_THROWS();
 }
 
+/* Resolves the optional dtype argument into ConvertOptions.  Returns false
+ * after raising ValueError for an unknown dtype name. */
+static bool php_ort_convert_options_from_dtype(
+    zend_string *dtype, php_ort::ConvertOptions &options) {
+    if (dtype == nullptr) {
+        return true;
+    }
+    zend_string *lower = zend_string_tolower(dtype);
+    ONNXTensorElementDataType type = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+    bool known = php_ort::elementTypeFromName(
+        std::string(ZSTR_VAL(lower), ZSTR_LEN(lower)), &type);
+    zend_string_release(lower);
+    if (!known) {
+        zend_throw_exception_ex(
+            zend_ce_value_error, 0,
+            "Unsupported dtype \"%s\"; supported dtypes are: %s",
+            ZSTR_VAL(dtype), php_ort::supportedDtypeNames());
+        return false;
+    }
+    options.dtype = type;
+    return true;
+}
+
 PHP_METHOD(OnnxRuntime_Tensor, fromArray) {
     zval *value = nullptr;
     zend_string *dtype = nullptr;
@@ -1412,20 +1467,8 @@ PHP_METHOD(OnnxRuntime_Tensor, fromArray) {
     ZEND_PARSE_PARAMETERS_END();
 
     php_ort::ConvertOptions options;
-    if (dtype != nullptr) {
-        zend_string *lower = zend_string_tolower(dtype);
-        ONNXTensorElementDataType type = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
-        bool known = php_ort::elementTypeFromName(
-            std::string(ZSTR_VAL(lower), ZSTR_LEN(lower)), &type);
-        zend_string_release(lower);
-        if (!known) {
-            zend_throw_exception_ex(
-                zend_ce_value_error, 0,
-                "Unsupported dtype \"%s\"; supported dtypes are: %s",
-                ZSTR_VAL(dtype), php_ort::supportedDtypeNames());
-            RETURN_THROWS();
-        }
-        options.dtype = type;
+    if (!php_ort_convert_options_from_dtype(dtype, options)) {
+        RETURN_THROWS();
     }
 
     php_ort::Tensor tensor;
@@ -1434,6 +1477,333 @@ PHP_METHOD(OnnxRuntime_Tensor, fromArray) {
     } catch (...) {
         php_ort_throw_native(std::current_exception(),
                              "out of memory while converting tensor data");
+        RETURN_THROWS();
+    }
+
+    zend_object *object = php_ort_return_tensor(std::move(tensor));
+    if (object == nullptr) {
+        RETURN_THROWS();
+    }
+    RETURN_OBJ(object);
+}
+
+PHP_METHOD(OnnxRuntime_Tensor, fromFlat) {
+    zval *values = nullptr;
+    zend_string *dtype = nullptr;
+
+    ZEND_PARSE_PARAMETERS_START(1, 2)
+        Z_PARAM_ARRAY(values)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_STR_OR_NULL(dtype)
+    ZEND_PARSE_PARAMETERS_END();
+
+    php_ort::ConvertOptions options;
+    if (!php_ort_convert_options_from_dtype(dtype, options)) {
+        RETURN_THROWS();
+    }
+
+    php_ort::Tensor tensor;
+    try {
+        php_ort::zvalListToTensor(values, tensor, options);
+    } catch (...) {
+        php_ort_throw_native(std::current_exception(),
+                             "out of memory while converting tensor data");
+        RETURN_THROWS();
+    }
+
+    zend_object *object = php_ort_return_tensor(std::move(tensor));
+    if (object == nullptr) {
+        RETURN_THROWS();
+    }
+    RETURN_OBJ(object);
+}
+
+/* Defined below with the other shape parsing helpers; declared here because
+ * reshape() is registered before them in this translation unit. */
+static void php_ort_parse_shape(zval *shape_zval, std::vector<int64_t> &shape,
+                                const char *label);
+
+/* `[2, 3]` style rendering for reshape error messages. */
+static std::string php_ort_shape_repr(const std::vector<int64_t> &shape) {
+    std::string result = "[";
+    for (size_t i = 0; i < shape.size(); ++i) {
+        if (i != 0) {
+            result += ", ";
+        }
+        result += std::to_string(shape[i]);
+    }
+    result += "]";
+    return result;
+}
+
+PHP_METHOD(OnnxRuntime_Tensor, reshape) {
+    zval *shape_arg = nullptr;
+
+    ZEND_PARSE_PARAMETERS_START(1, 1)
+        Z_PARAM_ARRAY(shape_arg)
+    ZEND_PARSE_PARAMETERS_END();
+
+    php_ort_tensor_object *self = php_ort_tensor_from_obj(Z_OBJ_P(ZEND_THIS));
+    if (self->tensor == nullptr) {
+        zend_throw_error(nullptr,
+                         "OnnxRuntime\\Tensor::reshape() called on an "
+                         "uninitialized tensor");
+        RETURN_THROWS();
+    }
+
+    try {
+        std::vector<int64_t> shape;
+        php_ort_parse_shape(shape_arg, shape, "reshape");
+        if (shape.size() > php_ort::kMaxArrayDepth) {
+            throw php_ort::ConversionError(
+                "reshape: rank " + std::to_string(shape.size()) +
+                " exceeds the supported maximum of " +
+                std::to_string(php_ort::kMaxArrayDepth));
+        }
+
+        size_t count = 1;
+        for (int64_t dimension : shape) {
+            size_t d = static_cast<size_t>(dimension);
+            if (d != 0 && count > std::numeric_limits<size_t>::max() / d) {
+                throw php_ort::ConversionError(
+                    "reshape: element count overflows size_t");
+            }
+            count *= d;
+        }
+
+        size_t current = self->tensor->elementCount();
+        if (count != current) {
+            throw php_ort::ConversionError(
+                "reshape: cannot reshape " +
+                php_ort_shape_repr(self->tensor->shape) + " (" +
+                std::to_string(current) + " elements) to " +
+                php_ort_shape_repr(shape) + " (" + std::to_string(count) +
+                " elements)");
+        }
+
+        self->tensor->shape = std::move(shape);
+        self->tensor->validate();
+    } catch (...) {
+        php_ort_throw_native(std::current_exception(),
+                             "out of memory while reshaping tensor");
+        RETURN_THROWS();
+    }
+
+    zend_object *reshaped = Z_OBJ_P(ZEND_THIS);
+    GC_ADDREF(reshaped);
+    RETURN_OBJ(reshaped);
+}
+
+/* ----------------------------------------------------------------------------
+ * Bulk constructors: zeros() / fill() / random()
+ *
+ * These exist so that "make me a tensor of this shape" never has to go
+ * through a PHP array: the payload is produced in native memory directly.
+ * -------------------------------------------------------------------------*/
+
+/** Rank guard shared by the bulk constructors. */
+static void php_ort_check_rank(const std::vector<int64_t> &shape,
+                               const char *label) {
+    if (shape.size() > php_ort::kMaxArrayDepth) {
+        throw php_ort::ConversionError(
+            std::string(label) + ": rank " + std::to_string(shape.size()) +
+            " exceeds the supported maximum of " +
+            std::to_string(php_ort::kMaxArrayDepth));
+    }
+}
+
+/* Allocates a zero-filled numeric tensor.  String tensors are rejected here:
+ * there is no meaningful "zero" string, and fill('') covers that case. */
+static php_ort::Tensor php_ort_zero_numeric_tensor(
+    const std::vector<int64_t> &shape, ONNXTensorElementDataType type,
+    const char *label) {
+    if (type == ONNX_TENSOR_ELEMENT_DATA_TYPE_STRING) {
+        throw php_ort::ConversionError(
+            std::string(label) +
+            " cannot build a string tensor; use fill() with a string value");
+    }
+    php_ort::Tensor tensor;
+    tensor.type = type;
+    tensor.shape = shape;
+    size_t count = tensor.elementCount();
+    size_t element_size = php_ort::elementByteSize(type);
+    if (count != 0 &&
+        element_size > std::numeric_limits<size_t>::max() / count) {
+        throw php_ort::ConversionError("tensor payload size overflows size_t");
+    }
+    tensor.data.assign(count * element_size, 0);
+    return tensor;
+}
+
+PHP_METHOD(OnnxRuntime_Tensor, zeros) {
+    zval *shape_arg = nullptr;
+    zend_string *dtype = nullptr;
+
+    ZEND_PARSE_PARAMETERS_START(1, 2)
+        Z_PARAM_ARRAY(shape_arg)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_STR_OR_NULL(dtype)
+    ZEND_PARSE_PARAMETERS_END();
+
+    php_ort::ConvertOptions options;
+    if (!php_ort_convert_options_from_dtype(dtype, options)) {
+        RETURN_THROWS();
+    }
+    ONNXTensorElementDataType type =
+        options.dtype.value_or(ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
+
+    php_ort::Tensor tensor;
+    try {
+        if (!php_ort::isSupportedElementsType(type)) {
+            throw php_ort::ConversionError(
+                std::string("dtype \"") + php_ort::elementTypeName(type) +
+                "\" is not supported by this extension build");
+        }
+        std::vector<int64_t> shape;
+        php_ort_parse_shape(shape_arg, shape, "zeros");
+        php_ort_check_rank(shape, "zeros");
+        tensor = php_ort_zero_numeric_tensor(shape, type, "zeros");
+        tensor.validate();
+    } catch (...) {
+        php_ort_throw_native(std::current_exception(),
+                             "out of memory while allocating a tensor");
+        RETURN_THROWS();
+    }
+
+    zend_object *object = php_ort_return_tensor(std::move(tensor));
+    if (object == nullptr) {
+        RETURN_THROWS();
+    }
+    RETURN_OBJ(object);
+}
+
+PHP_METHOD(OnnxRuntime_Tensor, fill) {
+    zval *value = nullptr;
+    zval *shape_arg = nullptr;
+    zend_string *dtype = nullptr;
+
+    ZEND_PARSE_PARAMETERS_START(2, 3)
+        Z_PARAM_ZVAL(value)
+        Z_PARAM_ARRAY(shape_arg)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_STR_OR_NULL(dtype)
+    ZEND_PARSE_PARAMETERS_END();
+
+    php_ort::ConvertOptions options;
+    if (!php_ort_convert_options_from_dtype(dtype, options)) {
+        RETURN_THROWS();
+    }
+
+    php_ort::Tensor tensor;
+    try {
+        /* Convert the value once, then replicate its bytes; a string tensor
+         * replicates its std::string instead. */
+        php_ort::Tensor seed;
+        php_ort::zvalScalarToTensor(value, seed, options);
+
+        std::vector<int64_t> shape;
+        php_ort_parse_shape(shape_arg, shape, "fill");
+        php_ort_check_rank(shape, "fill");
+
+        php_ort::Tensor descriptor;
+        descriptor.type = seed.type;
+        descriptor.shape = shape;
+        size_t count = descriptor.elementCount();
+
+        if (seed.isStringTensor()) {
+            tensor.type = seed.type;
+            tensor.shape = shape;
+            tensor.strings.assign(count, seed.strings.front());
+        } else {
+            tensor = php_ort_zero_numeric_tensor(shape, seed.type, "fill");
+            size_t element_size = php_ort::elementByteSize(seed.type);
+            if (count != 0) {
+                /* Seed element first, then grow geometrically: O(log n)
+                 * memcpy calls instead of n of them. */
+                std::memcpy(tensor.data.data(), seed.data.data(), element_size);
+                for (size_t filled = 1; filled < count;) {
+                    size_t chunk = std::min(filled, count - filled);
+                    std::memcpy(tensor.data.data() + filled * element_size,
+                                tensor.data.data(), chunk * element_size);
+                    filled += chunk;
+                }
+            }
+        }
+        tensor.validate();
+    } catch (...) {
+        php_ort_throw_native(std::current_exception(),
+                             "out of memory while filling a tensor");
+        RETURN_THROWS();
+    }
+
+    zend_object *object = php_ort_return_tensor(std::move(tensor));
+    if (object == nullptr) {
+        RETURN_THROWS();
+    }
+    RETURN_OBJ(object);
+}
+
+/* Uniform [0, 1) from a 64-bit generator, defined independently of the
+ * standard library's distribution so a seed reproduces the same tensor on
+ * every platform: the top 53 bits are exactly representable as a double. */
+static double php_ort_next_unit_interval(std::mt19937_64 &rng) {
+    return static_cast<double>(rng() >> 11) * (1.0 / 9007199254740992.0);
+}
+
+PHP_METHOD(OnnxRuntime_Tensor, random) {
+    zval *shape_arg = nullptr;
+    zend_string *dtype = nullptr;
+    zend_long seed = 0;
+    bool seed_is_null = true;
+
+    ZEND_PARSE_PARAMETERS_START(1, 3)
+        Z_PARAM_ARRAY(shape_arg)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_STR_OR_NULL(dtype)
+        Z_PARAM_LONG_OR_NULL(seed, seed_is_null)
+    ZEND_PARSE_PARAMETERS_END();
+
+    php_ort::ConvertOptions options;
+    if (!php_ort_convert_options_from_dtype(dtype, options)) {
+        RETURN_THROWS();
+    }
+    ONNXTensorElementDataType type =
+        options.dtype.value_or(ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT);
+
+    php_ort::Tensor tensor;
+    try {
+        if (type != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT &&
+            type != ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE) {
+            throw php_ort::ConversionError(
+                std::string("random(): dtype \"") +
+                php_ort::elementTypeName(type) +
+                "\" is not supported; use float32 or float64");
+        }
+        std::vector<int64_t> shape;
+        php_ort_parse_shape(shape_arg, shape, "random");
+        php_ort_check_rank(shape, "random");
+        tensor = php_ort_zero_numeric_tensor(shape, type, "random");
+
+        size_t count = tensor.elementCount();
+        std::uint64_t state =
+            seed_is_null ? static_cast<std::uint64_t>(std::random_device{}())
+                         : static_cast<std::uint64_t>(seed);
+        std::mt19937_64 rng(state);
+        if (type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
+            float *dst = reinterpret_cast<float *>(tensor.data.data());
+            for (size_t i = 0; i < count; ++i) {
+                dst[i] = static_cast<float>(php_ort_next_unit_interval(rng));
+            }
+        } else {
+            double *dst = reinterpret_cast<double *>(tensor.data.data());
+            for (size_t i = 0; i < count; ++i) {
+                dst[i] = php_ort_next_unit_interval(rng);
+            }
+        }
+        tensor.validate();
+    } catch (...) {
+        php_ort_throw_native(std::current_exception(),
+                             "out of memory while building a random tensor");
         RETURN_THROWS();
     }
 
@@ -1538,8 +1908,8 @@ static bool php_ort_parse_buffer_options(zval *options_arg,
             zend_string_equals_literal_ci(key, "layout")) {
             if (Z_TYPE_P(value) != IS_STRING) {
                 zend_throw_exception_ex(zend_ce_value_error, 0,
-                                        "%s() option \"layout\" must be a "
-                                        "string", fn);
+                                        "%s() option \"%s\" must be a "
+                                        "string", fn, ZSTR_VAL(key));
                 return false;
             }
             zend_string *layout = zend_string_tolower(Z_STR_P(value));
@@ -1555,8 +1925,9 @@ static bool php_ort_parse_buffer_options(zval *options_arg,
             if (!recognised) {
                 zend_throw_exception_ex(
                     zend_ce_value_error, 0,
-                    "%s() option \"layout\" must be \"hwc\", \"chw\" or "
-                    "\"none\", got \"%s\"", fn, ZSTR_VAL(Z_STR_P(value)));
+                    "%s() option \"%s\" must be \"hwc\", \"chw\" or "
+                    "\"none\", got \"%s\"", fn, ZSTR_VAL(key),
+                    ZSTR_VAL(Z_STR_P(value)));
                 zend_string_release(layout);
                 return false;
             }
@@ -1565,8 +1936,8 @@ static bool php_ort_parse_buffer_options(zval *options_arg,
                    zend_string_equals_literal_ci(key, "cast")) {
             if (Z_TYPE_P(value) != IS_STRING) {
                 zend_throw_exception_ex(zend_ce_value_error, 0,
-                                        "%s() option \"cast\" must be a dtype "
-                                        "string", fn);
+                                        "%s() option \"%s\" must be a dtype "
+                                        "string", fn, ZSTR_VAL(key));
                 return false;
             }
             zend_string *target = zend_string_tolower(Z_STR_P(value));
@@ -1588,8 +1959,8 @@ static bool php_ort_parse_buffer_options(zval *options_arg,
                    zend_string_equals_literal_ci(key, "scale")) {
             if (!php_ort_read_number(value, &options.scale)) {
                 zend_throw_exception_ex(zend_ce_value_error, 0,
-                                        "%s() option \"scale\" must be a "
-                                        "number", fn);
+                                        "%s() option \"%s\" must be a "
+                                        "number", fn, ZSTR_VAL(key));
                 return false;
             }
             /* NaN/Inf would poison every element silently, so the value is
@@ -1597,7 +1968,8 @@ static bool php_ort_parse_buffer_options(zval *options_arg,
             if (!std::isfinite(options.scale)) {
                 zend_throw_exception_ex(
                     zend_ce_value_error, 0,
-                    "%s() option \"scale\" must be a finite number", fn);
+                    "%s() option \"%s\" must be a finite number", fn,
+                    ZSTR_VAL(key));
                 return false;
             }
         } else if ((allowed & kBufferOptNormalise) &&
@@ -1623,14 +1995,16 @@ static bool php_ort_parse_buffer_options(zval *options_arg,
                 }
             }
             /* A zero (or negative) divisor turns the whole tensor into
-             * Inf/NaN; the formula is (x * scale - mean) / std. */
+             * Inf/NaN; the formula is (x * scale - mean) / std.  The key is
+             * echoed as written by the caller, like the checks above, because
+             * option names are matched case-insensitively. */
             if (!is_mean) {
                 for (double entry : target) {
                     if (entry <= 0.0) {
                         zend_throw_exception_ex(
                             zend_ce_value_error, 0,
-                            "%s() option \"std\" must be greater than zero",
-                            fn);
+                            "%s() option \"%s\" must be greater than zero",
+                            fn, ZSTR_VAL(key));
                         return false;
                     }
                 }
@@ -1640,8 +2014,8 @@ static bool php_ort_parse_buffer_options(zval *options_arg,
             if (Z_TYPE_P(value) != IS_LONG || Z_LVAL_P(value) < 0) {
                 zend_throw_exception_ex(
                     zend_ce_value_error, 0,
-                    "%s() option \"offset\" must be a non-negative integer "
-                    "number of bytes", fn);
+                    "%s() option \"%s\" must be a non-negative integer "
+                    "number of bytes", fn, ZSTR_VAL(key));
                 return false;
             }
             *offset = static_cast<size_t>(Z_LVAL_P(value));
@@ -1650,8 +2024,8 @@ static bool php_ort_parse_buffer_options(zval *options_arg,
             if (Z_TYPE_P(value) != IS_LONG || Z_LVAL_P(value) < 0) {
                 zend_throw_exception_ex(
                     zend_ce_value_error, 0,
-                    "%s() option \"length\" must be a non-negative integer "
-                    "number of bytes", fn);
+                    "%s() option \"%s\" must be a non-negative integer "
+                    "number of bytes", fn, ZSTR_VAL(key));
                 return false;
             }
             *length = static_cast<size_t>(Z_LVAL_P(value));
@@ -2134,6 +2508,16 @@ static const zend_function_entry onnx_tensor_methods[] = {
            arginfo_onnx_tensor_allocate_on_device,
            ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
     PHP_ME(OnnxRuntime_Tensor, fromArray, arginfo_onnx_tensor_from_array,
+           ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
+    PHP_ME(OnnxRuntime_Tensor, fromFlat, arginfo_onnx_tensor_from_flat,
+           ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
+    PHP_ME(OnnxRuntime_Tensor, reshape, arginfo_onnx_tensor_reshape,
+           ZEND_ACC_PUBLIC)
+    PHP_ME(OnnxRuntime_Tensor, zeros, arginfo_onnx_tensor_zeros,
+           ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
+    PHP_ME(OnnxRuntime_Tensor, fill, arginfo_onnx_tensor_fill,
+           ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
+    PHP_ME(OnnxRuntime_Tensor, random, arginfo_onnx_tensor_random,
            ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)
     PHP_ME(OnnxRuntime_Tensor, fromBuffer, arginfo_onnx_tensor_from_buffer,
            ZEND_ACC_PUBLIC | ZEND_ACC_STATIC)

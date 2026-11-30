@@ -24,13 +24,32 @@ constexpr size_t kMaxArrayDepth = 64;
  *
  * Supported PHP inputs:
  *   - int / bool / string scalars (rank 0)
- *   - packed lists of scalars, nested to any depth up to kMaxArrayDepth
+ *   - lists of scalars, nested to any depth up to kMaxArrayDepth
  *
  * The function never stores a pointer into the PHP value: everything is
  * copied into `tensor`.  On failure it throws ConversionError and leaves
  * `tensor` in an unspecified but destructible state.
  */
 void zvalToTensor(zval *value, Tensor &tensor, const ConvertOptions &options);
+
+/**
+ * Converts a flat PHP list into a rank-1 tensor.
+ *
+ * This is the bulk path for numeric vectors: the shape is `[count]`, nested
+ * arrays are rejected, and callers reshape afterwards when another layout is
+ * needed.  Element errors are reported as `values[n]`.
+ */
+void zvalListToTensor(zval *value, Tensor &tensor,
+                      const ConvertOptions &options);
+
+/**
+ * Converts a single PHP scalar into a one-element (rank-0) tensor.
+ *
+ * Used by bulk constructors such as `Tensor::fill()`, which only need one
+ * element's dtype and bytes and then replicate them natively.
+ */
+void zvalScalarToTensor(zval *value, Tensor &tensor,
+                        const ConvertOptions &options);
 
 }  // namespace php_ort
 

@@ -2,7 +2,7 @@
 
 A native PHP extension that loads ONNX models and runs inference directly from PHP, using the Zend C API, C++, and the ONNX Runtime native library. It does not use FFI or Python.
 
-Current status: synchronous inference, native async tasks, CPU I/O Binding, fixed-shape preallocated outputs, device tensors, explicit device copies, explicit multi-group batch inference, and async I/O Binding are implemented. The current feature set is verified on macOS arm64 (ZTS and NTS), Windows x86_64 (ZTS and NTS), Linux x86_64 (ZTS and NTS), Linux arm64 (ZTS and NTS), and FreeBSD 14.5 x86_64 (NTS) — 33/36 to 42/45 PHPT depending on the platform and revision, with Windows CUDA and no-CUDA/TensorRT platform skips; CoreML passes on macOS. The Windows CUDA Plugin EP smoke path has passed: register the provider DLL, enumerate the CUDA `EpDevice`, append it with `appendEpDevice()`, and run inference on the NVIDIA GPU. Windows CUDA and TensorRT inference through `appendExecutionProvider()` also runs on the GPU. This is a smoke result, not general Plugin EP acceptance across every provider, platform, unload sequence, and failure mode. The OpenVINO Plugin EP runs and is benchmarked on both Windows and Linux — see `benchmarks/README.md`.
+Current status: synchronous inference, native async tasks, CPU I/O Binding, fixed-shape preallocated outputs, device tensors, explicit device copies, explicit multi-group batch inference, and async I/O Binding are implemented. The current feature set is verified on macOS arm64 (ZTS and NTS), Windows x86_64 (ZTS and NTS), Linux x86_64 (ZTS and NTS), Linux arm64 (ZTS and NTS), and FreeBSD 14.5 x86_64 (NTS) — 33/36 to 46/49 PHPT depending on the platform and revision, with Windows CUDA and no-CUDA/TensorRT platform skips; CoreML passes on macOS. The Windows CUDA Plugin EP smoke path has passed: register the provider DLL, enumerate the CUDA `EpDevice`, append it with `appendEpDevice()`, and run inference on the NVIDIA GPU. Windows CUDA and TensorRT inference through `appendExecutionProvider()` also runs on the GPU. This is a smoke result, not general Plugin EP acceptance across every provider, platform, unload sequence, and failure mode. The OpenVINO Plugin EP runs and is benchmarked on both Windows and Linux — see `benchmarks/README.md`.
 
 Execution providers have two distinct entry points:
 
@@ -15,7 +15,7 @@ When no EP is appended, ORT defaults are preserved; this project does not promis
 
 1. **This project is mainly for developers who do not want a Python runtime.** It is not automatically faster. Converting PHP zval data into a Tensor has real cost, and depending on payload size and call pattern it may not beat a separate Python process over IPC or HTTP. Benchmark the entire path, not only the ORT kernel time. See `benchmarks/README.md` for the exact workload and current CPU/CoreML/CUDA results.
 
-2. **Do not run long synchronous inference inside a shared PHP-FPM pool.** A request occupies its FPM worker until inference returns; enough concurrent requests can exhaust the pool and stall unrelated traffic. Prefer a dedicated CLI worker, a dedicated process, or an isolated service. If you use threads, use a ZTS build and isolate thread usage, and validate it. ZTS alone does not make an arbitrary application thread-safe.
+2. **Do not run long synchronous inference inside a shared PHP-FPM pool.** A request occupies its FPM worker until inference returns; enough concurrent requests can exhaust the pool and stall unrelated traffic. Prefer a dedicated CLI worker (for example, a Laravel queue worker or a Symfony Messenger consumer), a dedicated process, or an isolated service. If you use threads, use a ZTS build and isolate thread usage, and validate it. ZTS alone does not make an arbitrary application thread-safe.
 
 3. **Inference is compute-bound.** The OS can still preempt a process, but the PHP request does not cooperatively yield, so the current worker is unavailable for the whole run. Long CPU inference raises request latency and reduces concurrency. Use worker isolation, request limits, and capacity planning instead of assuming PHP will "yield" during the computation.
 
@@ -27,7 +27,7 @@ When no EP is appended, ORT defaults are preserved; this project does not promis
 
 | Platform | PHP | Thread mode | Status |
 | --- | --- | --- | --- |
-| macOS arm64 | 8.5.6, 8.5.12, 8.6.0 | ZTS (8.5.6), NTS (8.5.12), ZTS (8.6.0) | Verified: 34/36 (8.5, older revision) and 42/45 (8.6) PHPT; 1–3 platform skips (Windows CUDA `033`, no CUDA/TensorRT `036`, OpenVINO plugin `038`); CoreML passes; ASan, native sync/async stress; PHP 8.6 removed `XtOffsetOf`, handled by a version-guarded offset helper |
+| macOS arm64 | 8.5.6, 8.5.12, 8.6.0 | ZTS (8.5.6), NTS (8.5.12), ZTS (8.6.0) | Verified: 34/36 (8.5, older revision) and 46/49 (8.6) PHPT; 1–3 platform skips (Windows CUDA `033`, no CUDA/TensorRT `036`, OpenVINO plugin `038`); CoreML passes; ASan, native sync/async stress; PHP 8.6 removed `XtOffsetOf`, handled by a version-guarded offset helper |
 | Linux x86_64 | 8.6.0 | NTS | Verified: 33/37 PHPT, 4 platform skips (CoreML, Windows CUDA, no CUDA/TensorRT provider in the CPU SDK, OpenVINO plugin `038`); PHP built from source, ORT 1.28.0 CPU runtime |
 | Linux x86_64 | 8.5.12 | NTS | Verified: 33/36 PHPT, 3 platform skips (CoreML, Windows CUDA, OpenVINO plugin `038`); CUDA built-in EP runs inference with the ORT 1.28.2 CUDA 13 GPU package; new `--with-onnxruntime=DIR` build path |
 | Linux x86_64 | 8.5.12 | ZTS | Verified: 33/36 PHPT, 3 platform skips (CoreML, Windows CUDA, OpenVINO plugin `038`); CUDA built-in EP runs inference with the ORT 1.28.2 CUDA 13 GPU package; async ASan+LSan passed; Swoole 6.2.1 Fiber/coroutine/process/thread, `pcntl_fork`, `parallel` |
@@ -37,9 +37,11 @@ When no EP is appended, ORT defaults are preserved; this project does not promis
 
 Counts in the table were recorded when the suite had 36-38 tests. `039`–`045`
 added the byte-buffer API coverage, the channel-axis cases and the option
-validation cases, and run on every platform, so the current totals are 7 higher
-per row (45 tests overall; macOS 8.6 is re-measured at 42/45). Rows are re-run
-per release, not per commit.
+validation cases, `046`–`047` added flat-list conversion and metadata-only
+reshape, and `048` added the bulk constructors, and `049` added lists that lost
+their packed representation after a keyed write; all of these run on every
+platform, the suite is now 49 tests, and macOS 8.6 is re-measured at 46/49.
+Rows are re-run per release, not per commit.
 
 The PHP code targets the Zend API in PHP 8.0–8.6 and rejects versions below 8.0 at compile time. Verified environments: macOS arm64 PHP 8.5.6 ZTS, PHP 8.5.12 NTS (Homebrew) and PHP 8.6.0 ZTS; Linux x86_64 PHP 8.5.12 NTS and ZTS (current feature set, Swoole 6.2.1 on ZTS), and the same two builds against the ORT 1.28.2 CUDA 13 GPU package, where the built-in CUDA EP runs inference; Linux arm64 PHP 8.5.12 NTS and ZTS (ORT 1.28.2 aarch64 CPU SDK, source-built PHP); Windows x86_64 PHP 8.5.12 ZTS and NTS with VS 2026 + MSVC 14.44 and ORT 1.28.2, including CUDA and TensorRT inference on an RTX 3050; FreeBSD 14.5 x86_64 PHP 8.5.12 NTS with the `onnxruntime` 1.30.0 package (CPU only; see `docs/FREEBSD.md`). On Linux arm64 and FreeBSD the ORT prebuilt library prints a `cpuid_info` warning on stderr when the process-wide logger is raised above `error` (the default since 0.4.14); with `ONNXRUNTIME_LOG_LEVEL=warning` PHPT must then be run through a wrapper that filters that line — see `docs/LINUX-ARM64-BASELINE.md` and `docs/FREEBSD.md`; without it every test fails on output mismatch, not on behaviour. Debug builds and other unlisted combinations are not claimed as supported. `phpize`/`php-config` determine the ZTS/NTS and Debug/Release configuration; the resulting module must be installed into the extension_dir of the same PHP build and loaded by that same `php` binary.
 
@@ -401,7 +403,7 @@ Or load it for a single command:
 php -d extension=onnxruntime.so --ri onnxruntime
 ```
 
-`php --ri onnxruntime` should report extension version `0.4.15`. Use `php -n -d extension=...` to exclude unrelated ini settings while debugging.
+`php --ri onnxruntime` should report extension version `0.4.16`. Use `php -n -d extension=...` to exclude unrelated ini settings while debugging.
 
 ### PECL
 
@@ -507,6 +509,11 @@ var_dump($runtime->getEpDevices());
 | Method | Description |
 | --- | --- |
 | `OnnxRuntime\Tensor::fromArray(mixed $value, ?string $dtype = null): Tensor` | Convert a PHP scalar or nested array to a Tensor; an explicit `$dtype` overrides inference |
+| `OnnxRuntime\Tensor::fromFlat(array $values, ?string $dtype = null): Tensor` | Convert a flat PHP list to a rank-1 Tensor (`[count]`); nested arrays are rejected, `reshape()` gives it another layout |
+| `reshape(array $shape): Tensor` | Rewrite the shape metadata in place, without touching the payload; the element count must match, and the same object is returned |
+| `OnnxRuntime\Tensor::zeros(array $shape, ?string $dtype = null): Tensor` | Allocate a zero-filled tensor in native memory; `$dtype` defaults to `float32` and must be numeric or `bool` |
+| `OnnxRuntime\Tensor::fill(mixed $value, array $shape, ?string $dtype = null): Tensor` | Allocate a tensor whose elements all equal `$value`; the dtype is inferred from the value unless given, and `fill('')` is the string case |
+| `OnnxRuntime\Tensor::random(array $shape, ?string $dtype = null, ?int $seed = null): Tensor` | Allocate a tensor of uniform `[0, 1)` samples; `float32` / `float64` only, and a `$seed` reproduces the same tensor on every platform |
 | `OnnxRuntime\Tensor::fromBuffer(string $buffer, array $shape, ?string $dtype = null, array $options = []): Tensor` | Build a Tensor from raw bytes (row-major, native endian) with optional layout reorder, dtype cast and per-channel normalisation; see below |
 | `OnnxRuntime\Tensor::fromStream(resource $stream, array $shape, ?string $dtype = null, array $options = []): Tensor` | Same as `fromBuffer`, but the bytes are read from a PHP stream (`fopen`, `php://memory`, `php://temp`, remote or filter streams); adds `offset` / `length` options |
 | `toBuffer(array $options = []): string` | Serialise a numeric tensor back to raw bytes; `cast` and `layout` options, no numeric de-normalisation |
@@ -516,14 +523,43 @@ var_dump($runtime->getEpDevices());
 | `toArray(): mixed` | Rebuild a PHP array from the shape (rank 0 returns a scalar) |
 | `toOrtValue(): OnnxRuntime\OrtValue` | Create an ORT tensor handle; the numeric path borrows the source Tensor buffer, while strings are copied by ORT |
 
-The public Tensor API is `fromArray` / `fromBuffer` / `fromStream` / `toBuffer` / `dtype` / `shape` / `rank` / `toArray` / `toOrtValue`, plus the static `allocateOnDevice()` (returns an `OnnxRuntime\DeviceTensor`, EP-device API) and `OrtValue::toTensor`. `dataTypeCode()`, `dataSize()`, `elementCount()`, and `ownership()` were removed after an earlier API review: the first two are internal debugging aids, and the last two expose implementation details or no longer have meaningful semantics.
+The public Tensor API is `fromArray` / `fromFlat` / `zeros` / `fill` / `random` / `fromBuffer` / `fromStream` / `reshape` / `toBuffer` / `dtype` / `shape` / `rank` / `toArray` / `toOrtValue`, plus the static `allocateOnDevice()` (returns an `OnnxRuntime\DeviceTensor`, EP-device API) and `OrtValue::toTensor`. `dataTypeCode()`, `dataSize()`, `elementCount()`, and `ownership()` were removed after an earlier API review: the first two are internal debugging aids, and the last two expose implementation details or no longer have meaningful semantics.
 
 `dtype` names are case-insensitive and accept the aliases `float` -> `float32` and `double` -> `float64`.
+
+### Tensor::fromFlat and reshape
+
+`fromArray` walks the nesting twice: `inspectValue()` derives the shape and the dtype flags, then `flattenValue()` copies. `fromFlat` walks once, because the shape is simply `[count]` and dtype inference needs only a scalar-type scan. Error paths (`value[1][2]`, `values[n]`) are assembled when an exception is raised, never per element, and both paths write a leaf list in one typed pass instead of one `appendScalar()` call per element. The writer walks any list, not only a packed one: an array that once held a string key keeps its hash representation after that key is removed while `array_is_list()` still returns true, and `ZEND_HASH_FOREACH_VAL` steps over buckets or bare zvals alike, so both layouts convert in key order. A flat list therefore costs about half of a nested conversion:
+
+```php
+$flat = [/* 262,144 PHP floats, in row-major order */];
+$t = OnnxRuntime\Tensor::fromFlat($flat, 'float32')->reshape([512, 512]);
+```
+
+`fromFlat` returns a rank-1 tensor `[count]`; there is no shape inference and no recursion, dtype inference follows the same rules as `fromArray`, and element errors are reported as `values[n]`. Nested arrays, sparse keys and associative arrays are rejected. On 512x512 float32 (262,144 elements) on an M-series Mac, `fromArray` takes 1.0 ms and `fromFlat` + `reshape([512, 512])` takes 0.5 ms. Before the lazy-path rewrite and the typed leaf writer, both walks built a path string per element and then called `appendScalar()` per element, and `fromArray` took 13.4 ms; those two changes are what closed the gap.
+
+`reshape()` is metadata only: it validates the dimensions, checks that the element count is unchanged, replaces `shape`, and returns the same object. No payload copy happens, so it is O(rank). It mutates the tensor in place — `clone` first if the original layout must be kept. An `OrtValue` created before a reshape keeps the shape it was created with, because `toOrtValue()` snapshots dtype and shape at creation; the borrowed buffer itself is unaffected. A rank-0 target (`[]`) is valid when the tensor holds exactly one element.
+
+### Tensor::zeros, fill and random
+
+These three build a tensor without a PHP array in the way: the payload is produced in native memory, so shape size costs allocation and a `memset`/`memcpy`, not one zval per element.
+
+```php
+$zeros = OnnxRuntime\Tensor::zeros([1, 3, 224, 224]);              // float32 by default
+$masks = OnnxRuntime\Tensor::fill(false, [8, 64, 64], 'bool');
+$noise = OnnxRuntime\Tensor::random([1, 4, 32, 32], 'float32', 42); // same seed, same tensor
+```
+
+`zeros()` defaults to `float32` and accepts any numeric dtype plus `bool`; a string tensor has no meaningful zero, so that case throws and `fill('')` is the supported form. `fill()` converts the value once with the same rules as `fromArray()` — integer, float, bool and string are all accepted, and an explicit `$dtype` casts/validates the value against that dtype — then replicates it geometrically, which is O(log n) `memcpy` calls rather than n appends. `random()` samples uniform `[0, 1)`: only `float32` and `float64` are accepted, `$seed` is optional, and the sampler is defined in terms of `mt19937_64`'s top 53 bits rather than the standard library's `uniform_real_distribution`, so a seed produces the same tensor on macOS, Linux and Windows.
+
+All three validate the result through the same `Tensor::validate()` gate as the conversion paths, reject ranks above 64, and keep zero-size dimensions (`[2, 0]` yields an empty payload with that shape).
+
+For the same 512x512 float32 tensor (262,144 elements, M-series Mac) `zeros()` takes 0.01 ms, `fill()` 0.06 ms and `random()` 0.5 ms, against 0.5 ms for `fromFlat()` and 1.0 ms for `fromArray()` — the cost is the generator or the `memcpy`, never a zval.
 
 ### Tensor::fromBuffer
 
 `fromArray` costs one PHP array element per tensor element. For a 960x544 RGB input that is 1.57M elements (uint8 bytes in, float32 tensor
-out): the nested array build plus per-element conversion takes 139 ms on an M-series Mac (301 ms on a 4-core x86 server), while `fromBuffer` does the same work in 5 ms because the payload never leaves native memory.
+out): building the nested array and converting it measured 139 ms on an M-series Mac before the lazy-path rewrite (301 ms on a 4-core x86 server), and about 15 ms after it — 4.9 ms to build the PHP array, 9.8 ms to convert. `fromBuffer` does the same work in 5 ms because the payload never leaves native memory. If the data must be built in PHP, `fromFlat` + `reshape` is the cheapest shape of that path; `fromBuffer` still wins whenever the bytes already exist in native memory.
 
 ```php
 $pixels = /* raw RGB bytes from GD, Imagick, ffmpeg or a camera */;
@@ -643,6 +679,8 @@ $hwc = $tensor->toBuffer(['layout' => 'hwc']);           // CHW tensor -> HWC by
 The second constructor argument is optional. `null` uses ORT defaults, and the Session copies the `SessionOptions` snapshot at creation time. Mutating the options object later does not affect an existing Session.
 
 Async inference uses the same input map as `run()`, but inputs are deep-copied into native Task storage before submission. The worker never touches PHP zvals, Tensor objects, or request-owned buffers. A Task holds `shared_ptr<SessionState>`, so destroying the PHP Session does not invalidate a queued or running task.
+
+A `Session` is process-bound: it owns an `Ort::Session` plus ORT thread pools, memory arenas and a reference to the process-wide Env, and none of that is meant to survive `fork()`. A child forked after the Session exists inherits the handles but not the threads behind them, so create the Session inside the child — a `Swoole\Process` worker, a `pcntl_fork` branch, or a queue-worker pool — instead of reusing the parent's. The same applies to `Task` and `IoBinding`, which hold `shared_ptr<SessionState>`.
 
 ### IoBinding
 
@@ -804,7 +842,7 @@ CPU I/O Binding has a native ASan stress gate:
 bash tests/run-io-binding-sanitizers.sh
 ```
 
-It exercises 150 identity runs with a preallocated output buffer, 30 dynamic-shape runs, input copies, output ownership and binding lifetime past SessionState destruction; macOS reports `native-io-binding-stress-ok` under ASan (LSan unavailable on Darwin). Coverage includes 1D/2D/3D conversion, empty arrays, empty inner dimensions, scalars and rank 0, mixed numeric types, bool/string, explicit dtype, overflow and precision, associative/sparse arrays, ragged arrays, nested scalars, recursion depth, empty/zero-dimensional tensors, int64/int32/int16/int8/uint8 boundaries, float32/float64 precision loss and overflow, large arrays (500x500), object API/clone/constructor protection, OrtValue round trips for every dtype, strings/NUL/empty strings, lifetime after the source Tensor is destroyed, Session metadata/dynamic dimensions, single and multi-input/output inference, model paths and corrupt models, missing/unknown/wrong dtype or shape inputs, repeated inference, outputs remaining valid after Session destruction, zero-element Tensor (`[0]` / `[2,0]`) inference, explicit rejection of non-Tensor and unsupported dtypes, input dtype/rank/static-shape contracts, `run()` reflection parameter count, `SessionOptions` defaults/setters/invalid values/clone/snapshot behavior, `Runtime` version and Provider/EP device queries, built-in `appendExecutionProvider` configuration, CoreML inference, `EpDevice` immutability, the V2 device append path validated with an ORT-provided built-in CPU device, native async Task submission/result/lifetime, CPU I/O Binding input/output binding, repeated runs, dynamic output shapes, zero-element output, binding/session mismatch, binding lifetime after Session destruction, and fixed-shape preallocated output with explicit dynamic-output rejection, and explicit multi-group batch inference with per-entry error context.
+It exercises 150 identity runs with a preallocated output buffer, 30 dynamic-shape runs, input copies, output ownership and binding lifetime past SessionState destruction; macOS reports `native-io-binding-stress-ok` under ASan (LSan unavailable on Darwin). Coverage includes 1D/2D/3D conversion, flat-list `fromFlat` conversion, the leaf writer for every dtype, including hash-represented lists, metadata-only `reshape` (rank 0, count mismatch, invalid dimensions, `OrtValue` shape snapshot, clone independence), native `zeros`/`fill`/`random` construction (default and explicit dtypes, string fill, seeded reproducibility, `[0, 1)` range, rejected dtypes and ranks), empty arrays, empty inner dimensions, scalars and rank 0, mixed numeric types, bool/string, explicit dtype, overflow and precision, associative/sparse arrays, ragged arrays, nested scalars, recursion depth, empty/zero-dimensional tensors, int64/int32/int16/int8/uint8 boundaries, float32/float64 precision loss and overflow, large arrays (500x500), object API/clone/constructor protection, OrtValue round trips for every dtype, strings/NUL/empty strings, lifetime after the source Tensor is destroyed, Session metadata/dynamic dimensions, single and multi-input/output inference, model paths and corrupt models, missing/unknown/wrong dtype or shape inputs, repeated inference, outputs remaining valid after Session destruction, zero-element Tensor (`[0]` / `[2,0]`) inference, explicit rejection of non-Tensor and unsupported dtypes, input dtype/rank/static-shape contracts, `run()` reflection parameter count, `SessionOptions` defaults/setters/invalid values/clone/snapshot behavior, `Runtime` version and Provider/EP device queries, built-in `appendExecutionProvider` configuration, CoreML inference, `EpDevice` immutability, the V2 device append path validated with an ORT-provided built-in CPU device, native async Task submission/result/lifetime, CPU I/O Binding input/output binding, repeated runs, dynamic output shapes, zero-element output, binding/session mismatch, binding lifetime after Session destruction, and fixed-shape preallocated output with explicit dynamic-output rejection, and explicit multi-group batch inference with per-entry error context.
 
 Compile/load/basic Tensor/inference smoke:
 
