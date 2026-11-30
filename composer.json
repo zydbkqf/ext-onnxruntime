@@ -1,14 +1,13 @@
 {
     "name": "zydbkqf/ext-onnxruntime",
     "type": "php-ext",
-    "description": "Native ONNX Runtime inference for PHP: Tensor conversion, I/O Binding, async tasks, device tensors, CoreML and CUDA Plugin EP support.",
+    "description": "Native ONNX Runtime for PHP — no FFI, no Python. Tensor buffers, I/O Binding, async tasks, OpenVINO/CoreML/CUDA/TensorRT execution providers for CLI and queue workers (Laravel, Symfony).",
     "keywords": [
         "onnx",
         "onnxruntime",
-        "inference",
         "machine-learning",
-        "php-extension",
-        "pie"
+        "deep-learning",
+        "tensor"
     ],
     "license": "MIT",
     "homepage": "https://github.com/zydbkqf/ext-onnxruntime",
