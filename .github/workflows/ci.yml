@@ -131,6 +131,17 @@ jobs:
         shell: freebsd {0}
         run: |
           set -eux
+          # misc/onnxruntime moved to 1.32.0 on the main branch, and the new
+          # package has not reached the `latest` repository, so
+          # `pkg install onnxruntime` there fails with "No packages available".
+          # Quarterly still ships 1.30.0, the build this job was verified
+          # against, and pinning it keeps the job independent of how quickly
+          # `latest` recovers.
+          mkdir -p /usr/local/etc/pkg/repos
+          cat > /usr/local/etc/pkg/repos/FreeBSD.conf <<'EOF'
+          FreeBSD: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/quarterly" }
+          EOF
+          pkg update -f
           for attempt in 1 2 3; do
             if pkg install -y php85 onnxruntime autoconf gmake pkgconf unzip curl bash; then
               break

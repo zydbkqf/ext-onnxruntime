@@ -19,6 +19,22 @@ phpize
 gmake -j4
 ```
 
+On the `latest` repository the `onnxruntime` package is currently missing:
+`misc/onnxruntime` was bumped to 1.32.0 on the main branch and the new package
+has not been built into `latest` yet, so `pkg install onnxruntime` reports
+"No packages available to install matching 'onnxruntime'". Quarterly still
+ships 1.30.0. Either wait for `latest` to catch up, or pin the repository:
+
+```sh
+mkdir -p /usr/local/etc/pkg/repos
+echo 'FreeBSD: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/quarterly" }' \
+    > /usr/local/etc/pkg/repos/FreeBSD.conf
+pkg update -f
+```
+
+CI does exactly this, so its FreeBSD numbers stay on the verified 1.30.0 build
+instead of tracking whatever `latest` happens to contain that day.
+
 The FreeBSD package installs headers under `/usr/local/include/onnxruntime`
 and the library as `/usr/local/lib/libonnxruntime.so.1.30.0` with the usual
 `.so` / `.so.1` symlinks. Both configure forms above find that layout;
