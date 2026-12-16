@@ -75,6 +75,8 @@ CUDA-era ONNX Runtime package, which a typical server does not have.
 | OpenVINO | Plugin EP, loaded at runtime | Intel CPU; optionally iGPU/NPU. **No NVIDIA GPU needed** | `docs/EP-OPENVINO.md` |
 | `CoreMLExecutionProvider` | Built-in in the macOS dylib | Apple silicon | `docs/EP-COREML.md` |
 | CUDA / TensorRT | Built-in appenders or CUDA Plugin EP | NVIDIA GPU, driver, CUDA runtime, cuDNN | `docs/EP-CUDA.md` |
+| DirectML | Built-in in the DML NuGet package | Windows x64 GPU | `docs/EP-DIRECTML.md` |
+| DNNL / oneDNN | Standalone EP, source-built ORT only | Intel/x86 CPU; self-built ORT | `docs/EP-DNNL.md` |
 
 For a GPU-less server the practical order is: start with the default CPU
 build and measure fp32; add the OpenVINO plugin EP next, since it is the one
@@ -119,9 +121,9 @@ What has to sit next to the plugin, the Windows/Linux search paths, the CPU and
 CPU-budget caveat are all in `docs/EP-OPENVINO.md`, and a full image pipeline
 (GD -> YOLO11 -> PP-OCRv4, with per-stage timings) is in
 `docs/EXAMPLE-OPENVINO-YOLO-OCR.md`. The measured CPU-usage table is in
-`benchmarks/README.md`. `DNNLExecutionProvider` is not part of
-Microsoft's prebuilt packages; oneDNN sits underneath OpenVINO's CPU plugin
-instead.
+`benchmarks/README.md`. `DNNLExecutionProvider` (oneDNN) is not part of Microsoft's prebuilt
+packages; the CPU EP already uses oneDNN internally on x86, and the
+standalone DNNL EP needs a source-built ORT — see [`docs/EP-DNNL.md`](docs/EP-DNNL.md).
 
 ### Getting ONNX Runtime
 

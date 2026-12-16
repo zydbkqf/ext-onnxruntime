@@ -1,0 +1,77 @@
+name: fetch-nuget-native
+description: Download a NuGet package and copy selected native runtime files into a destination directory
+
+inputs:
+  package:
+    description: NuGet package id, for example Microsoft.AI.DirectML
+    required: true
+  version:
+    description: NuGet package version
+    required: true
+  destination:
+    description: Directory that receives the selected native files
+    required: true
+  native-path:
+    description: Path inside the nupkg that holds the native files
+    required: false
+    default: runtimes/win-x64/native
+  file-glob:
+    description: Glob of files to copy from the native path
+    required: false
+    default: "*.dll"
+  sha256:
+    description: Expected SHA-256 of the .nupkg; empty only for custom packages
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Download and copy native files
+      shell: pwsh
+      env:
+        NUGET_PACKAGE: ${{ inputs.package }}
+        NUGET_VERSION: ${{ inputs.version }}
+        NUGET_DEST: ${{ inputs.destination }}
+        NUGET_NATIVE_PATH: ${{ inputs.native-path }}
+        NUGET_GLOB: ${{ inputs.file-glob }}
+        NUGET_SHA256: ${{ inputs.sha256 }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        $packageLower = $env:NUGET_PACKAGE.ToLowerInvariant()
+        $url = "https://api.nuget.org/v3-flatcontainer/$packageLower/$env:NUGET_VERSION/$packageLower.$env:NUGET_VERSION.nupkg"
+        $archive = Join-Path $env:RUNNER_TEMP "$env:NUGET_PACKAGE-$env:NUGET_VERSION.zip"
+        $extract = Join-Path $env:RUNNER_TEMP "nuget-native-$env:NUGET_PACKAGE-$env:NUGET_VERSION"
+
+        Write-Host "NuGet URL: $url"
+        Invoke-WebRequest -Uri $url -OutFile $archive
+
+        if ($env:NUGET_SHA256) {
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          $expected = ($env:NUGET_SHA256 -replace '\s', '').ToLowerInvariant()
+          if ($actual -ne $expected) {
+            Remove-Item -LiteralPath $archive -Force
+            throw "SHA-256 mismatch for $env:NUGET_PACKAGE $env:NUGET_VERSION: expected $expected, got $actual"
+          }
+          Write-Host "SHA-256 verified: $actual"
+        } else {
+          Write-Warning "No pinned SHA-256 for $env:NUGET_PACKAGE $env:NUGET_VERSION; digest not verified"
+        }
+
+        Remove-Item -LiteralPath $extract -Recurse -Force -ErrorAction SilentlyContinue
+        Expand-Archive -Path $archive -DestinationPath $extract -Force
+
+        $native = Join-Path $extract $env:NUGET_NATIVE_PATH
+        if (-not (Test-Path -LiteralPath $native)) {
+          throw "NuGet package $env:NUGET_PACKAGE $env:NUGET_VERSION has no $env:NUGET_NATIVE_PATH"
+        }
+
+        New-Item -ItemType Directory -Force -Path $env:NUGET_DEST | Out-Null
+        $files = Get-ChildItem -LiteralPath $native -Filter $env:NUGET_GLOB -File
+        if ($files.Count -eq 0) {
+          throw "No files matching '$env:NUGET_GLOB' under $env:NUGET_NATIVE_PATH in $env:NUGET_PACKAGE"
+        }
+        foreach ($file in $files) {
+          Copy-Item -LiteralPath $file.FullName -Destination $env:NUGET_DEST -Force
+        }
+        Write-Host "$env:NUGET_PACKAGE $env:NUGET_VERSION -> $env:NUGET_DEST ($($files.Name -join ', '))"

@@ -9,6 +9,10 @@
 
 #include "ep_device.h"
 
+#ifndef PHP_ORT_WITH_DIRECTML
+#define PHP_ORT_WITH_DIRECTML 0
+#endif
+
 namespace php_ort {
 
 enum class ExecutionProviderKind {

@@ -42,6 +42,18 @@ bool isCoreMlProviderName(const std::string &name) {
     return lower == "coreml" || lower == "coremlexecutionprovider";
 }
 
+bool isDnnlProviderName(const std::string &name) {
+    const std::string lower = lowerName(name);
+    return lower == "dnnl" || lower == "onednn" ||
+           lower == "dnnlexecutionprovider" || lower == "onednnexecutionprovider";
+}
+
+bool isDmlProviderName(const std::string &name) {
+    const std::string lower = lowerName(name);
+    return lower == "dml" || lower == "directml" ||
+           lower == "dmlexecutionprovider" || lower == "directmlexecutionprovider";
+}
+
 #if PHP_ORT_HAS_EP_DEVICE
 std::string canonicalProviderName(const std::string &name) {
     std::string canonical;
@@ -106,6 +118,61 @@ void appendTensorRtProvider(Ort::SessionOptions &options,
     options.AppendExecutionProvider_TensorRT_V2(*trt_options);
 }
 
+void appendDnnlProvider(Ort::SessionOptions &options,
+                        const ExecutionProviderConfig &provider) {
+    const OrtApi &api = Ort::GetApi();
+    if (api.CreateDnnlProviderOptions == nullptr ||
+        api.UpdateDnnlProviderOptions == nullptr ||
+        api.SessionOptionsAppendExecutionProvider_Dnnl == nullptr) {
+        throw ConversionError(
+            "the oneDNN (DNNL) execution provider is not available in this "
+            "ONNX Runtime build");
+    }
+
+    OrtDnnlProviderOptions *dnnl_options = nullptr;
+    Ort::ThrowOnError(api.CreateDnnlProviderOptions(&dnnl_options));
+    std::unique_ptr<OrtDnnlProviderOptions, void (*)(OrtDnnlProviderOptions *)> guard(
+        dnnl_options, [](OrtDnnlProviderOptions *ptr) {
+            if (ptr != nullptr) {
+                Ort::GetApi().ReleaseDnnlProviderOptions(ptr);
+            }
+        });
+
+    if (!provider.options.empty()) {
+        std::vector<const char *> keys;
+        std::vector<const char *> values;
+        keys.reserve(provider.options.size());
+        values.reserve(provider.options.size());
+        for (const auto &option : provider.options) {
+            keys.push_back(option.first.c_str());
+            values.push_back(option.second.c_str());
+        }
+        Ort::ThrowOnError(api.UpdateDnnlProviderOptions(
+            dnnl_options, keys.data(), values.data(), keys.size()));
+    }
+    Ort::ThrowOnError(api.SessionOptionsAppendExecutionProvider_Dnnl(options, dnnl_options));
+}
+
+#if PHP_ORT_WITH_DIRECTML
+extern "C" OrtStatus *OrtSessionOptionsAppendExecutionProvider_DML(OrtSessionOptions *, int);
+
+void appendDmlProvider(Ort::SessionOptions &options,
+                       const ExecutionProviderConfig &provider) {
+    int device_id = 0;
+    for (const auto &option : provider.options) {
+        const std::string key = lowerName(option.first);
+        if (key == "device_id" || key == "deviceid") {
+            try {
+                device_id = std::stoi(option.second);
+            } catch (...) {
+                throw ConversionError("DirectML device_id must be an integer");
+            }
+        }
+    }
+    Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_DML(options, device_id));
+}
+#endif
+
 GraphOptimizationLevel graphLevelFromName(const std::string &name) {
     if (name == "disabled") {
         return ORT_DISABLE_ALL;
@@ -144,7 +211,9 @@ void resolveExecutionProviderDevices(SessionConfig &config, Ort::Env &env) {
         }
         if (isCudaProviderName(provider.name) ||
             isTensorRtProviderName(provider.name) ||
-            isCoreMlProviderName(provider.name)) {
+            isCoreMlProviderName(provider.name) ||
+            isDnnlProviderName(provider.name) ||
+            isDmlProviderName(provider.name)) {
             continue;
         }
         has_device_candidate = true;
@@ -169,7 +238,9 @@ void resolveExecutionProviderDevices(SessionConfig &config, Ort::Env &env) {
         }
         if (isCudaProviderName(provider.name) ||
             isTensorRtProviderName(provider.name) ||
-            isCoreMlProviderName(provider.name)) {
+            isCoreMlProviderName(provider.name) ||
+            isDnnlProviderName(provider.name) ||
+            isDmlProviderName(provider.name)) {
             continue;
         }
 
@@ -241,6 +312,20 @@ void SessionConfig::applyTo(Ort::SessionOptions &options,
                 options.AppendExecutionProvider("CoreML", provider.options);
                 continue;
 #endif
+            }
+            if (isDnnlProviderName(provider.name)) {
+                appendDnnlProvider(options, provider);
+                continue;
+            }
+            if (isDmlProviderName(provider.name)) {
+#if PHP_ORT_WITH_DIRECTML
+                appendDmlProvider(options, provider);
+#else
+                throw ConversionError(
+                    "the DirectML execution provider requires a DirectML-enabled "
+                    "ONNX Runtime build (configure with --with-directml on Windows)");
+#endif
+                continue;
             }
             options.AppendExecutionProvider(provider.name, provider.options);
             continue;

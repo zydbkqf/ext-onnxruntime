@@ -28,6 +28,36 @@ on:
         description: "Suffix appended before .zip, for example -cuda12"
         required: true
         type: string
+      extra-package:
+        description: "Optional additional NuGet runtime package (for example the DirectML redist)"
+        required: false
+        type: string
+        default: ""
+      extra-version:
+        description: "Version of the additional NuGet package"
+        required: false
+        type: string
+        default: ""
+      extra-sha256:
+        description: "SHA-256 of the additional NuGet package; empty for custom packages"
+        required: false
+        type: string
+        default: ""
+      extra-native-path:
+        description: "Path inside the additional nupkg holding the native files"
+        required: false
+        type: string
+        default: "runtimes/win-x64/native"
+      extra-file-glob:
+        description: "Glob of files to copy from the additional package"
+        required: false
+        type: string
+        default: "*.dll"
+      extra-configure-args:
+        description: "Extra configure arguments passed to the extension build"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -75,6 +105,17 @@ jobs:
           rid: win-x64
           destination: ${{ github.workspace }}/ort/sdk
 
+      - name: Fetch additional runtime package (if configured)
+        if: ${{ inputs.extra-package != '' }}
+        uses: ./.github/actions/fetch-nuget-native
+        with:
+          package: ${{ inputs.extra-package }}
+          version: ${{ inputs.extra-version }}
+          sha256: ${{ inputs.extra-sha256 }}
+          native-path: ${{ inputs.extra-native-path }}
+          file-glob: ${{ inputs.extra-file-glob }}
+          destination: ${{ github.workspace }}/ort/sdk/lib
+
       - name: Build the extension
         uses: php/php-windows-builder/extension@v1
         with:
@@ -82,7 +123,7 @@ jobs:
           arch: ${{ matrix.arch }}
           ts: ${{ matrix.ts }}
           extension-ref: ${{ inputs.tag }}
-          args: --with-onnxruntime=${{ github.workspace }}\ort\sdk
+          args: --with-onnxruntime=${{ github.workspace }}\ort\sdk ${{ inputs.extra-configure-args }}
           run-tests: false
 
   release:
@@ -118,6 +159,17 @@ jobs:
           sha256: ${{ inputs.ort-sha256 }}
           rid: win-x64
           destination: ${{ github.workspace }}/ort/sdk
+
+      - name: Fetch additional runtime package (if configured)
+        if: ${{ inputs.extra-package != '' }}
+        uses: ./.github/actions/fetch-nuget-native
+        with:
+          package: ${{ inputs.extra-package }}
+          version: ${{ inputs.extra-version }}
+          sha256: ${{ inputs.extra-sha256 }}
+          native-path: ${{ inputs.extra-native-path }}
+          file-glob: ${{ inputs.extra-file-glob }}
+          destination: ${{ github.workspace }}/ort/sdk/lib
 
       - name: Add runtime DLLs to the PIE zips
         shell: pwsh

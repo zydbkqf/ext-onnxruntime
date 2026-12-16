@@ -31,6 +31,7 @@ if (build_dir) {
 }
 
 ARG_WITH("onnxruntime", "ONNX Runtime support", "no");
+ARG_WITH("directml", "Require the DirectML execution provider", "no");
 
 if (PHP_ONNXRUNTIME == "no") {
 	ERROR("--with-onnxruntime=DIR is required (DIR contains include\\ and lib\\).");
@@ -88,6 +89,11 @@ EXTENSION("onnxruntime",
 	PHP_ONNXRUNTIME_SHARED,
 	"/std:c++17 /EHsc /I \"" + ort_include + "\" " +
 	"/DNOMINMAX /DZEND_ENABLE_STATIC_TSRMLS_CACHE=1");
+
+if (PHP_DIRECTML != "no") {
+	AC_DEFINE("PHP_ORT_WITH_DIRECTML", 1,
+		"DirectML execution provider is required.");
+}
 
 AC_DEFINE("HAVE_ONNXRUNTIME", 1,
 	"Define to 1 if the ONNX Runtime extension is available.");
