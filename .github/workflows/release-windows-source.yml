@@ -21,6 +21,11 @@ on:
         description: "Release tag to build and upload"
         required: true
         type: string
+      ref:
+        description: "Optional repo ref to checkout/build; defaults to tag. Set to a branch (e.g. main) to test this pipeline before tagging."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -31,11 +36,12 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 300
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CHECKOUT_REF: ${{ github.event.release.tag_name || inputs.ref || inputs.tag }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Build and stage the ORT SDK
         uses: ./.github/actions/build-onnxruntime-source
@@ -57,13 +63,14 @@ jobs:
     needs: ort-sdk
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CHECKOUT_REF: ${{ github.event.release.tag_name || inputs.ref || inputs.tag }}
     outputs:
       matrix: ${{ steps.extension-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ env.CHECKOUT_REF }}
       - name: Get the extension matrix
         id: extension-matrix
         uses: php/php-windows-builder/extension-matrix@v1
@@ -76,14 +83,15 @@ jobs:
     needs: [ort-sdk, matrix]
     runs-on: ${{ matrix.os }}
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CHECKOUT_REF: ${{ github.event.release.tag_name || inputs.ref || inputs.tag }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.matrix.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Download ORT SDK artifact
         uses: actions/download-artifact@v5
@@ -97,7 +105,7 @@ jobs:
           php-version: ${{ matrix.php-version }}
           arch: ${{ matrix.arch }}
           ts: ${{ matrix.ts }}
-          extension-ref: ${{ env.RELEASE_TAG }}
+          extension-ref: ${{ env.CHECKOUT_REF }}
           args: --with-onnxruntime=${{ github.workspace }}\ort\sdk --with-directml
           run-tests: false
 
@@ -105,11 +113,12 @@ jobs:
     needs: [ort-sdk, build]
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CHECKOUT_REF: ${{ github.event.release.tag_name || inputs.ref || inputs.tag }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ env.CHECKOUT_REF }}
 
       - name: Download extension Zips
         uses: actions/download-artifact@v5
@@ -162,6 +171,7 @@ jobs:
           }
 
       - name: Upload source variant assets to the GitHub release
+        if: ${{ env.CHECKOUT_REF == env.RELEASE_TAG }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
