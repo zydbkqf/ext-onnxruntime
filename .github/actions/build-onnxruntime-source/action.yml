@@ -1,0 +1,128 @@
+name: build-onnxruntime-source
+description: Build a shared ONNX Runtime from source on Windows with the selected EPs and stage it as an include/ + lib/ SDK directory
+
+# Inputs are pinned to the ORT release branch that matches the vendored ORT
+# headers; do not float the ORT version without bumping the extension headers.
+#
+# EP layout this build carries (Windows x64):
+# - CPU EP (built-in)
+# - DirectML: static provider linked into onnxruntime.dll
+# - DNNL: standalone onnxruntime_providers_dnnl.dll, loaded through the shared
+#   provider library; oneDNN ships as dnnl.dll
+#
+# OpenVINO stays the external runtime-loaded plugin (see EP-OPENVINO.md); the
+# built-in OpenVINO EP needs a separate OpenVINO toolkit and is not enabled here.
+# This action runs only on Windows.
+
+inputs:
+  ort-ref:
+    description: ONNX Runtime ref to build (branch/tag/SHA)
+    required: false
+    default: rel-1.32.0
+  destination:
+    description: SDK directory that receives include/ and lib/
+    required: true
+  config:
+    description: CMake build configuration
+    required: false
+    default: Release
+  use-dml:
+    description: Enable the DirectML EP
+    required: false
+    default: "true"
+  use-dnnl:
+    description: Enable the standalone oneDNN EP
+    required: false
+    default: "true"
+  extra-build-args:
+    description: Extra arguments appended to build.py
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout ONNX Runtime source
+      uses: actions/checkout@v5
+      with:
+        repository: microsoft/onnxruntime
+        ref: ${{ inputs.ort-ref }}
+        path: ort-src
+        submodules: recursive
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Build shared ONNX Runtime
+      shell: pwsh
+      env:
+        ORT_SRC: ${{ github.workspace }}/ort-src
+        ORT_CONFIG: ${{ inputs.config }}
+        ORT_USE_DML: ${{ inputs.use-dml }}
+        ORT_USE_DNNL: ${{ inputs.use-dnnl }}
+        ORT_EXTRA: ${{ inputs.extra-build-args }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        $extra = @()
+        if ($env:ORT_USE_DML -eq "true")   { $extra += "--use_dml" }
+        if ($env:ORT_USE_DNNL -eq "true")  { $extra += "--use_dnnl" }
+        if ($env:ORT_EXTRA.Trim())         { $extra += ($env:ORT_EXTRA -split " ") }
+
+        $buildDir = Join-Path $env:ORT_SRC "build"
+        Push-Location $env:ORT_SRC
+        try {
+          python tools/ci_build/build.py `
+            --build_dir $buildDir `
+            --config $env:ORT_CONFIG `
+            --update --build --skip_tests `
+            --build_shared_lib `
+            --parallel `
+            @extra
+        } finally {
+          Pop-Location
+        }
+
+    - name: Stage SDK directory
+      shell: pwsh
+      env:
+        ORT_SRC: ${{ github.workspace }}/ort-src
+        ORT_CONFIG: ${{ inputs.config }}
+        ORT_DEST: ${{ inputs.destination }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        $buildDir = Join-Path $env:ORT_SRC "build"
+        $configDir = Join-Path $buildDir $env:ORT_CONFIG
+
+        $sdkInclude = Join-Path $env:ORT_DEST "include"
+        $sdkLib = Join-Path $env:ORT_DEST "lib"
+        Remove-Item -LiteralPath $env:ORT_DEST -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force -Path $sdkInclude, $sdkLib | Out-Null
+
+        # Import library must be present for the extension to link onnxruntime.dll.
+        $importLib = Get-ChildItem -LiteralPath $buildDir -Recurse -Filter "onnxruntime.lib" -File |
+          Select-Object -First 1
+        if (-not $importLib) {
+          throw "onnxruntime.lib not found under $buildDir"
+        }
+        Copy-Item -LiteralPath $importLib.FullName -Destination (Join-Path $sdkLib "onnxruntime.lib") -Force
+
+        # Runtime DLLs (main runtime, shared provider, DNNL provider, oneDNN, DirectML).
+        # Collect every DLL produced under the build tree; the packaging step filters by name.
+        Get-ChildItem -LiteralPath $buildDir -Recurse -Filter "*.dll" -File | ForEach-Object {
+          Copy-Item -LiteralPath $_.FullName -Destination $sdkLib -Force
+        }
+
+        # Public C/C++ headers. The NuGet SDK flattens the session headers; the
+        # extension configure only needs the flat onnxruntime_c_api.h / cxx_api.h set.
+        $sessionHeaders = Get-ChildItem -LiteralPath (Join-Path $env:ORT_SRC "include/onnxruntime/core/session") -Filter "*.h" -File
+        if ($sessionHeaders.Count -eq 0) {
+          throw "No session headers under ort-src/include/onnxruntime/core/session"
+        }
+        foreach ($h in $sessionHeaders) {
+          Copy-Item -LiteralPath $h.FullName -Destination $sdkInclude -Force
+        }
+
+        Write-Host "Staged ORT SDK -> $env:ORT_DEST"
+        Get-ChildItem -LiteralPath $sdkLib -File | ForEach-Object { Write-Host "  lib/$($_.Name)" }

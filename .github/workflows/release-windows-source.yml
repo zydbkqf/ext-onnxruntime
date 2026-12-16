@@ -1,0 +1,176 @@
+name: release-windows-source
+
+# Two-stage Windows build against an ONNX Runtime compiled from source:
+#   1. ort-sdk job builds a shared ORT (CPU + DirectML + DNNL) and stages an SDK dir.
+#   2. build job compiles the PHP extension against that SDK for every PHP/arch/ts matrix entry.
+#   3. release job repackages each ZIP with the ORT runtime DLLs from the SDK.
+#
+# OpenVINO remains the external runtime plugin; this build does not enable the
+# built-in OpenVINO EP (it needs a separate OpenVINO toolkit provisioning).
+#
+# This pipeline has not been exercised on a Windows runner yet: ORT source
+# build output layout, runner capacity, and oneDNN's OpenMP runtime all need a
+# first CI run to confirm. See docs/BUILD-WINDOWS-MERGED.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and upload"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  ort-sdk:
+    name: Build source ORT SDK
+    runs-on: windows-2022
+    timeout-minutes: 300
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Build and stage the ORT SDK
+        uses: ./.github/actions/build-onnxruntime-source
+        with:
+          ort-ref: rel-1.32.0
+          destination: ${{ github.workspace }}/ort/sdk
+          config: Release
+          use-dml: "true"
+          use-dnnl: "true"
+
+      - name: Upload ORT SDK artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: ort-sdk
+          path: ${{ github.workspace }}/ort/sdk
+          retention-days: 3
+
+  matrix:
+    needs: ort-sdk
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+    outputs:
+      matrix: ${{ steps.extension-matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - name: Get the extension matrix
+        id: extension-matrix
+        uses: php/php-windows-builder/extension-matrix@v1
+        with:
+          php-version-list: "8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6"
+          arch-list: "x64"
+          ts-list: "nts, ts"
+
+  build:
+    needs: [ort-sdk, matrix]
+    runs-on: ${{ matrix.os }}
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.matrix.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Download ORT SDK artifact
+        uses: actions/download-artifact@v5
+        with:
+          name: ort-sdk
+          path: ${{ github.workspace }}/ort/sdk
+
+      - name: Build the extension
+        uses: php/php-windows-builder/extension@v1
+        with:
+          php-version: ${{ matrix.php-version }}
+          arch: ${{ matrix.arch }}
+          ts: ${{ matrix.ts }}
+          extension-ref: ${{ env.RELEASE_TAG }}
+          args: --with-onnxruntime=${{ github.workspace }}\ort\sdk --with-directml
+          run-tests: false
+
+  release:
+    needs: [ort-sdk, build]
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || github.event.inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Download extension Zips
+        uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Download ORT SDK runtime DLLs
+        uses: actions/download-artifact@v5
+        with:
+          name: ort-sdk
+          path: ort/sdk
+
+      - name: Rename PIE zips for the source-built variant
+        shell: pwsh
+        run: |
+          $suffix = "-source"
+          Get-ChildItem -LiteralPath "artifacts" -Filter "php_onnxruntime-*.zip" -File | ForEach-Object {
+            $target = Join-Path $_.DirectoryName ($_.BaseName + $suffix + ".zip")
+            Move-Item -LiteralPath $_.FullName -Destination $target -Force
+          }
+
+      - name: Add ORT runtime DLLs to the PIE zips
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $libDir = Join-Path $env:GITHUB_WORKSPACE "ort/sdk/lib"
+          if (-not (Test-Path -LiteralPath $libDir)) {
+            throw "ORT SDK lib directory not found: $libDir"
+          }
+          # Runtime DLLs that belong next to the PHP extension; skip import libs.
+          $runtimeDlls = Get-ChildItem -LiteralPath $libDir -Filter "*.dll" -File
+          if ($runtimeDlls.Count -eq 0) {
+            throw "No runtime DLLs in $libDir"
+          }
+          Get-ChildItem -LiteralPath "artifacts" -Filter "php_onnxruntime-*.zip" -File | ForEach-Object {
+            $zipPath = $_.FullName
+            $archive = [IO.Compression.ZipFile]::Open($zipPath, "Update")
+            try {
+              foreach ($dll in $runtimeDlls) {
+                if (-not ($archive.Entries | Where-Object { $_.FullName -eq $dll.Name })) {
+                  [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                    $archive, $dll.FullName, $dll.Name, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+                }
+              }
+            } finally {
+              $archive.Dispose()
+            }
+          }
+
+      - name: Upload source variant assets to the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mapfile -t zips < <(find artifacts -maxdepth 1 -name 'php_onnxruntime-*.zip' -print | sort -u)
+          if [ ${#zips[@]} -eq 0 ]; then
+            echo "No PIE zips found in artifacts"
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" "${zips[@]}" --clobber

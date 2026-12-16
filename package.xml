@@ -58,6 +58,7 @@
    <file name="docs/EXAMPLE-OPENVINO-YOLO-OCR.md" role="doc"/>
    <file name="docs/FREEBSD.md" role="doc"/>
    <file name="docs/LINUX-ARM64-BASELINE.md" role="doc"/>
+   <file name="docs/BUILD-WINDOWS-MERGED.md" role="doc"/>
    <file name="examples/openvino-yolo-ocr/pipeline.php" role="doc"/>
    <file name="examples/openvino-yolo-ocr/quantize.py" role="doc"/>
    <file name="include/php_ort_core_api.h" role="src"/>
