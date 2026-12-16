@@ -21,6 +21,7 @@
 # PHP extension build output
 /modules/
 /.libs/
+/tests/abi_probe/satellite_probe.so
 /*.la
 /*.lo
 /*.o
@@ -63,6 +64,8 @@
 
 # Office lock/temp files
 ~$*.docx
+configure~
+config.h.in~
 
 /logs/
 /third_party/

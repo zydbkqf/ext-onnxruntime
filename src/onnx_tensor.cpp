@@ -1,5 +1,6 @@
 #include "onnx_tensor.h"
 
+#include <cmath>
 #include <cstdint>
 #include <limits>
 
@@ -455,6 +456,24 @@ Tensor tensorFromBuffer(const void *buffer, size_t buffer_size,
                       0.0);
     resolvePerChannel(options.std, perChannel ? channels : 1, "std", stddev,
                       1.0);
+
+    if (normalising) {
+        if (!std::isfinite(options.scale)) {
+            throw ConversionError("scale must be a finite number");
+        }
+        for (double m : mean) {
+            if (!std::isfinite(m)) {
+                throw ConversionError("mean must be a finite number");
+            }
+        }
+        for (double s : stddev) {
+            if (!std::isfinite(s) || s <= 0.0) {
+                throw ConversionError(
+                    "std must be a finite positive number (zero/negative/NaN "
+                    "are not allowed)");
+            }
+        }
+    }
 
     if (count != 0 &&
         target_size > std::numeric_limits<size_t>::max() / count) {

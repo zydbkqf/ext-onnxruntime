@@ -39,6 +39,7 @@ extern "C" {
 #include "ort_value_converter.h"
 #pragma pop_macro("snprintf")
 #include "zval_converter.h"
+#include "core_api.h"
 
 /* PHP 8.4 introduced zend_register_internal_class_with_flags().  Older 8.x
  * releases expose only zend_register_internal_class_ex(); set the same class
@@ -4535,6 +4536,49 @@ static const zend_function_entry onnx_task_methods[] = {
     PHP_FE_END
 };
 
+namespace php_ort {
+
+SessionState *resolveSessionFromZval(zval *zv) {
+    if (zv == nullptr || Z_TYPE_P(zv) != IS_OBJECT ||
+        !instanceof_function(Z_OBJCE_P(zv), onnx_session_ce)) {
+        throw ConversionError("argument is not an OnnxRuntime\\Session");
+    }
+    php_ort_session_object *self =
+        php_ort_session_from_obj(Z_OBJ_P(zv));
+    if (self->session == nullptr) {
+        throw ConversionError("session is not initialized");
+    }
+    return self->session->state().get();
+}
+
+IoBindingState *resolveIoBindingFromZval(zval *zv) {
+    if (zv == nullptr || Z_TYPE_P(zv) != IS_OBJECT ||
+        !instanceof_function(Z_OBJCE_P(zv), onnx_iobinding_ce)) {
+        throw ConversionError("argument is not an OnnxRuntime\\IoBinding");
+    }
+    php_ort_iobinding_object *self =
+        php_ort_iobinding_from_obj(Z_OBJ_P(zv));
+    if (self->binding == nullptr || *self->binding == nullptr) {
+        throw ConversionError("I/O binding is not initialized");
+    }
+    return self->binding->get();
+}
+
+DeviceTensor *resolveDeviceTensorFromZval(zval *zv) {
+    if (zv == nullptr || Z_TYPE_P(zv) != IS_OBJECT ||
+        !instanceof_function(Z_OBJCE_P(zv), onnx_devicetensor_ce)) {
+        throw ConversionError("argument is not an OnnxRuntime\\DeviceTensor");
+    }
+    php_ort_devicetensor_object *self =
+        php_ort_devicetensor_from_obj(Z_OBJ_P(zv));
+    if (self->tensor == nullptr) {
+        throw ConversionError("device tensor is uninitialized");
+    }
+    return self->tensor;
+}
+
+}  // namespace php_ort
+
 /* ----------------------------------------------------------------------------
  * Module lifecycle
  * -------------------------------------------------------------------------*/
@@ -4675,6 +4719,8 @@ PHP_MINIT_FUNCTION(onnxruntime) {
     onnx_iobinding_handlers.free_obj = onnx_iobinding_free_object;
     onnx_iobinding_handlers.clone_obj = onnx_iobinding_clone_object;
     onnx_iobinding_ce->create_object = onnx_iobinding_create_object;
+
+    php_ort::registerCoreApi();
 
     try {
         php_ort::initializeEnvironment();

@@ -110,4 +110,29 @@ if ($out["Y"]->toArray() !== [[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]]) {
 echo "build-smoke-ok\n";
 '
 
-PHP_EXECUTABLE="$PHP_BIN" NO_INTERACTION=1 make test PHP_EXECUTABLE="$PHP_BIN"
+# Build the throwaway satellite ABI probe (git-ignored, not packaged) so the
+# 050-052 PHPTs exercise the cross-module table; they skip cleanly if absent.
+PROBE="$ROOT/tests/abi_probe/satellite_probe.so"
+PROBE_ARGS=()
+if bash "$ROOT/tests/abi_probe/build-probe.sh" >/dev/null 2>&1 && [[ -f "$PROBE" ]]; then
+    PROBE_ARGS=(-d "extension=$PROBE")
+else
+    echo "build-smoke: probe build unavailable; ABI probe PHPTs will skip"
+fi
+
+# `-n` wrapper that loads the built core (and the probe when present); it is
+# the PHP executable handed to run-tests.php and its child processes inherit it.
+WRAP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ort-core-smoke.XXXXXX")"
+trap 'rm -rf "$WRAP_DIR"' EXIT
+WRAP="$WRAP_DIR/php-n"
+cat > "$WRAP" <<EOF
+#!/bin/sh
+exec "$PHP_BIN" -n -d "extension=$MODULE" ${PROBE_ARGS[@]+"${PROBE_ARGS[@]}"} "\$@"
+EOF
+chmod +x "$WRAP"
+
+RUNTEST="$(php-config --prefix)/lib/php/build/run-tests.php"
+[[ -f "$RUNTEST" ]] || RUNTEST="$ROOT/run-tests.php"
+
+TEST_PHP_EXECUTABLE="$WRAP" TEST_PHP_ARGS="" NO_INTERACTION=1 \
+    "$PHP_BIN" "$RUNTEST" -q "$ROOT/tests/"

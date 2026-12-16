@@ -624,8 +624,10 @@ AC_DEFINE_UNQUOTED([PHP_ORT_PACKAGE], ["$ort_pkg"], [NuGet package used for the 
 AC_DEFINE_UNQUOTED([PHP_ORT_SOURCE], ["$ort_source"], [Where the ONNX Runtime SDK came from])
 
 PHP_NEW_EXTENSION([onnxruntime],
-  [src/onnxruntime.cpp src/onnx_tensor.cpp src/zval_converter.cpp src/ort_value_converter.cpp src/ort_environment.cpp src/session.cpp src/session_options.cpp src/runtime.cpp src/ep_device.cpp src/async_engine.cpp src/device_tensor.cpp src/io_binding.cpp],
+  [src/onnxruntime.cpp src/onnx_tensor.cpp src/zval_converter.cpp src/ort_value_converter.cpp src/ort_environment.cpp src/session.cpp src/session_options.cpp src/runtime.cpp src/ep_device.cpp src/async_engine.cpp src/device_tensor.cpp src/io_binding.cpp src/core_api.cpp],
   [$ext_shared],,
   [-std=c++17 -DZEND_ENABLE_STATIC_TSRMLS_CACHE=1])
+
+PHP_INSTALL_HEADERS([$abs_srcdir/include], [php_ort_core_api.h])
 
 fi

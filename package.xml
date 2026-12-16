@@ -58,6 +58,9 @@
    <file name="docs/LINUX-ARM64-BASELINE.md" role="doc"/>
    <file name="examples/openvino-yolo-ocr/pipeline.php" role="doc"/>
    <file name="examples/openvino-yolo-ocr/quantize.py" role="doc"/>
+   <file name="include/php_ort_core_api.h" role="src"/>
+   <file name="src/core_api.cpp" role="src"/>
+   <file name="src/core_api.h" role="src"/>
    <file name="src/device_tensor.cpp" role="src"/>
 
    <file name="src/ep_device.cpp" role="src"/>
@@ -133,6 +136,12 @@
    <file name="tests/047-tensor-reshape.phpt" role="test"/>
    <file name="tests/048-tensor-bulk-constructors.phpt" role="test"/>
    <file name="tests/049-tensor-list-representation.phpt" role="test"/>
+   <file name="tests/050-satellite-core-abi-probe.phpt" role="test"/>
+   <file name="tests/051-satellite-core-abi-chain.phpt" role="test"/>
+   <file name="tests/052-satellite-core-abi-validation.phpt" role="test"/>
+   <file name="tests/abi_probe/README.md" role="test"/>
+   <file name="tests/abi_probe/build-probe.sh" role="test"/>
+   <file name="tests/abi_probe/satellite_probe.c" role="test"/>
    <file name="tests/build-smoke.sh" role="test"/>
    <file name="tests/check-package-contents.sh" role="test"/>
    <file name="tests/native_stress.cpp" role="test"/>
