@@ -47,6 +47,11 @@
                 "needs-value": false
             },
             {
+                "name": "with-directml",
+                "description": "Require the DirectML execution provider on Windows",
+                "needs-value": false
+            },
+            {
                 "name": "with-cuda12",
                 "description": "Download the Linux CUDA 12 ONNX Runtime package",
                 "needs-value": false

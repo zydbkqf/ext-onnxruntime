@@ -80,6 +80,12 @@ ADD_FLAG("LDFLAGS_ONNXRUNTIME", "/LIBPATH:\"" + ort_lib + "\"");
 ADD_FLAG("LIBS_ONNXRUNTIME", "onnxruntime.lib");
 ADD_FLAG("CFLAGS_BD_", "/Fo$(BUILD_DIR)\\src\\");
 
+// The DirectML appender is a global ORT export that is not on the OrtApi
+// vtable; gate the declaration and call behind a compiler define so CPU-only
+// builds do not reference it.  Pass the define through cflags so it reaches
+// the compiler regardless of the generated config header.
+var dml_cflags = (PHP_DIRECTML != "no") ? " /DPHP_ORT_WITH_DIRECTML=1" : "";
+
 EXTENSION("onnxruntime",
 	"src/onnxruntime.cpp src/onnx_tensor.cpp src/zval_converter.cpp " +
 	"src/ort_value_converter.cpp src/ort_environment.cpp src/session.cpp " +
@@ -88,7 +94,7 @@ EXTENSION("onnxruntime",
 	"src/core_api.cpp",
 	PHP_ONNXRUNTIME_SHARED,
 	"/std:c++17 /EHsc /I \"" + ort_include + "\" " +
-	"/DNOMINMAX /DZEND_ENABLE_STATIC_TSRMLS_CACHE=1");
+	"/DNOMINMAX /DZEND_ENABLE_STATIC_TSRMLS_CACHE=1" + dml_cflags);
 
 if (PHP_DIRECTML != "no") {
 	AC_DEFINE("PHP_ORT_WITH_DIRECTML", 1,

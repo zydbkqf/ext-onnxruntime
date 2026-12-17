@@ -107,7 +107,7 @@ jobs:
           arch: ${{ matrix.arch }}
           ts: ${{ matrix.ts }}
           extension-ref: ${{ env.CHECKOUT_REF }}
-          args: --with-onnxruntime=${{ github.workspace }}\ort\sdk --with-directml
+          args: --with-onnxruntime=${{ github.workspace }}\ort\sdk --with-directml=yes
           run-tests: false
 
   release:
