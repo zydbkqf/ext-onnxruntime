@@ -108,7 +108,11 @@ architecture under `bin/<arch>-win` (`x64-win`, `x86-win`, `arm-win`,
 `DirectML.dll` (PE ARMv7, 16,401,440 bytes), which cannot load on x64 Windows.
 The staging step now filters `DirectML.dll` to the `x64-win` folder (commit
 `cc2fcfb`); the x64-win copy is PE32+ x64 (18,527,776 bytes). Re-run
-49961548637 re-audits the staged SDK.
+49961548637 succeeded: the source build, the 14-entry PHP matrix, and the
+release repackage all pass, and the staged `lib/` holds the five allow-listed
+runtime DLLs plus `onnxruntime.lib`. The ORT-built DLLs are x64 by
+construction (`-A x64 -T host=x64`, DNNL `DNNL_TARGET_ARCH: X64`); DirectML
+comes from the NuGet `x64-win` copy.
 
 ## OpenVINO is deliberately not compiled in
 

@@ -75,8 +75,8 @@ CUDA-era ONNX Runtime package, which a typical server does not have.
 | OpenVINO | Plugin EP, loaded at runtime | Intel CPU; optionally iGPU/NPU. **No NVIDIA GPU needed** | `docs/EP-OPENVINO.md` |
 | `CoreMLExecutionProvider` | Built-in in the macOS dylib | Apple silicon | `docs/EP-COREML.md` |
 | CUDA / TensorRT | Built-in appenders or CUDA Plugin EP | NVIDIA GPU, driver, CUDA runtime, cuDNN | `docs/EP-CUDA.md` |
-| DirectML | Built-in in the DML NuGet package | Windows x64 GPU | `docs/EP-DIRECTML.md` |
-| DNNL / oneDNN | Standalone EP, source-built ORT only | Intel/x86 CPU; self-built ORT | `docs/EP-DNNL.md` |
+| DirectML | Static-linked in the source-built merged ORT | Windows x64 GPU | `docs/EP-DIRECTML.md` |
+| DNNL / oneDNN | Standalone EP, in the Windows source-build merged ORT; self-built on Linux | Intel/x86 CPU | `docs/EP-DNNL.md` |
 
 For a GPU-less server the practical order is: start with the default CPU
 build and measure fp32; add the OpenVINO plugin EP next, since it is the one
@@ -442,21 +442,24 @@ name follows the PIE Windows convention, for example
 PHP version (`vs16` for 8.0–8.3, `vs17` for 8.4–8.5, `vs18` for 8.6).
 
 The default PIE asset is the CPU build. CUDA 12 and CUDA 13 builds are
-published as additional assets with a variant suffix, because PIE has no
-variant field in its Windows asset name:
+published as additional assets with a variant suffix, and the Windows
+source-built merged ORT (CPU + DirectML + DNNL) ships with the `-source`
+suffix:
 
 ```text
 php_onnxruntime-0.4.15-8.5-nts-vs17-x86_64-cuda12.zip
 php_onnxruntime-0.4.15-8.5-nts-vs17-x86_64-cuda13.zip
+php_onnxruntime-0.4.15-8.5-nts-vs17-x86_64-source.zip
 ```
 
 `pie install` always selects the CPU asset. If you need CUDA, download the
-matching `-cuda12` or `-cuda13` ZIP from the GitHub release, extract it, and
-copy `php_onnxruntime.dll` and the runtime DLLs (`onnxruntime.dll`,
-`onnxruntime_providers_cuda.dll`, `onnxruntime_providers_shared.dll`, and any
-other DLLs in the ZIP) into your PHP `extension_dir`. The CUDA build still
-requires a matching NVIDIA driver plus the CUDA Toolkit and cuDNN runtime;
-those are not bundled in the PIE ZIP.
+matching `-cuda12` or `-cuda13` ZIP from the GitHub release; for DirectML or
+the standalone DNNL EP on Windows, download the `-source` ZIP. Extract the
+matching ZIP, and copy `php_onnxruntime.dll` and the runtime DLLs
+(`onnxruntime.dll`, `onnxruntime_providers_shared.dll`, and any other DLLs in
+the ZIP) into your PHP `extension_dir`. The CUDA build still requires a
+matching NVIDIA driver plus the CUDA Toolkit and cuDNN runtime; those are not
+bundled in the PIE ZIP.
 
 The `0.4.15` tag is published: Packagist resolves it to that version, and the
 GitHub release for the tag carries one CPU ZIP plus `-cuda12` / `-cuda13`

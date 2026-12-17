@@ -8,9 +8,10 @@ name: release-windows-source
 # OpenVINO remains the external runtime plugin; this build does not enable the
 # built-in OpenVINO EP (it needs a separate OpenVINO toolkit provisioning).
 #
-# This pipeline has not been exercised on a Windows runner yet: ORT source
-# build output layout, runner capacity, and oneDNN's OpenMP runtime all need a
-# first CI run to confirm. See docs/BUILD-WINDOWS-MERGED.md.
+# Verified on a windows-2022 runner: the source build, the 14-entry PHP matrix,
+# and packaging of the merged runtime DLL set all pass. Runtime provider load
+# (DML/DNNL session create, device enumeration, CPU fallback) still needs a
+# real Windows check. See docs/BUILD-WINDOWS-MERGED.md.
 
 on:
   release:

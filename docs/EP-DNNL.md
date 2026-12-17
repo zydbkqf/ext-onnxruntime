@@ -14,9 +14,9 @@ Related docs: [EP-CPU.md](EP-CPU.md), [EP-OPENVINO.md](EP-OPENVINO.md),
 
 | Requirement | Detail |
 | --- | --- |
-| Platform | x86_64 / arm64 Linux (the standalone provider is a source-build EP; the extension itself is platform-agnostic). |
+| Platform | Windows x64 via the source-build merged variant; x86_64 / arm64 Linux via a self-built ORT. The extension itself is platform-agnostic. |
 | ONNX Runtime | A self-built ORT compiled with the oneDNN EP enabled. Microsoft does not publish a prebuilt DNNL artifact for this. |
-| Runtime libraries | `libonnxruntime.so`, `libonnxruntime_providers_dnnl.so`, `libonnxruntime_providers_shared.so` kept in the same directory or on `LD_LIBRARY_PATH`. |
+| Runtime libraries | Linux: `libonnxruntime.so`, `libonnxruntime_providers_dnnl.so`, `libonnxruntime_providers_shared.so` in the same directory or on `LD_LIBRARY_PATH`. Windows: the merged DLL set listed in [EP-DIRECTML.md](EP-DIRECTML.md). |
 
 ## Building ONNX Runtime with the DNNL EP
 
@@ -69,7 +69,7 @@ calling a null function:
   mostly CPU-bound on a graph DNNL does not cover.
 - The provider plugin must match the ORT version it is loaded into; there is
   no compatibility negotiation across releases.
-- This repository does not ship a source-build CI for the DNNL EP. Building
-  ORT from source is a self-hosted / external SDK setup; the packaged
-  releases follow the CPU, CUDA, CoreML, OpenVINO and DirectML variants listed
-  in [EP-CPU.md](EP-CPU.md).
+- The Windows source-build CI (`release-windows-source.yml`) ships a merged ORT
+  with the standalone DNNL EP next to DML; on Linux the standalone DNNL EP
+  still needs a self-built ORT, since Microsoft publishes no prebuilt DNNL
+  artifact.

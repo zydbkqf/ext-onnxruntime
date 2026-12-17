@@ -1,37 +1,40 @@
 # DirectML execution provider (Windows x64)
 
-DirectML (DML) is a Windows x64 GPU provider. The ORT side ships as the
-`Microsoft.ML.OnnxRuntime.DirectML` NuGet package, which bundles the DML EP
-together with the CPU EP; the separate `Microsoft.AI.DirectML` redist supplies
-`DirectML.dll`.
+DirectML (DML) is a Windows x64 GPU provider. In this extension it ships
+inside the source-built merged ORT (CPU + DML + DNNL): the DML provider is
+static-linked into `onnxruntime.dll`, and the standalone
+`Microsoft.ML.OnnxRuntime.DirectML` NuGet variant is no longer released.
 
-Related docs: [EP-CPU.md](EP-CPU.md), [EP-CUDA.md](EP-CUDA.md),
-[EP-DNNL.md](EP-DNNL.md).
+Related docs: [EP-CPU.md](EP-CPU.md), [EP-DNNL.md](EP-DNNL.md),
+[EP-CUDA.md](EP-CUDA.md).
 
 ## What you need installed
 
 | Requirement | Detail |
 | --- | --- |
-| OS / arch | Windows x64. The DML package does not publish arm64 or Linux builds. |
-| ONNX Runtime | `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 — the latest DML release. DirectML is in sustained engineering, so there is no 1.32.0 DML package; the CPU/CUDA variants stay on 1.32.0. |
-| Redist | `Microsoft.AI.DirectML` 1.15.4, providing `DirectML.dll`. |
+| OS / arch | Windows x64. The DML path does not publish arm64 or Linux builds. |
+| ONNX Runtime | A source-built ORT at `rel-1.32.0` with `--use_dml`; see [BUILD-WINDOWS-MERGED.md](BUILD-WINDOWS-MERGED.md). |
+| Redist | `DirectML.dll` (redist 1.15.4, restored from NuGet by the source build), staged next to the extension. |
 | Graphics driver | A DirectML-capable driver on the target GPU (integrated or discrete). |
 
 ## Build and package
 
-The Windows release workflow `release-windows-directml.yml` builds against the
-DML SDK and packages every runtime DLL next to the extension:
+The `release-windows-source.yml` workflow builds ORT from source with DML +
+DNNL, compiles the PHP extension against that SDK, and packages every runtime
+DLL next to the extension:
 
 ```text
-onnxruntime.dll
+onnxruntime.dll                  # CPU EP + static-linked DML
 onnxruntime_providers_shared.dll
+onnxruntime_providers_dnnl.dll
+dnnl.dll
 DirectML.dll
 ```
 
-The build passes `--with-directml` to the Windows configure path (`config.w32`),
-which records `PHP_ORT_WITH_DIRECTML` and lets the extension link the DML
-append export. Without that flag a DirectML build reports that the provider
-needs a DirectML-enabled ORT build.
+The build passes `--with-directml` to the Windows configure path
+(`config.w32`), which records `PHP_ORT_WITH_DIRECTML` and lets the extension
+link the DML append export. Without that flag a DirectML build reports that the
+provider needs a DirectML-enabled ORT build.
 
 ## Using the provider
 
@@ -49,8 +52,8 @@ default `0`).
 
 - DirectML is **sustained engineering** on the ORT side; Microsoft recommends
   WinML (`Microsoft.AI.MachineLearning`) for new Windows projects.
-- The DML variant pins ORT 1.24.4, older than the 1.32.0 CPU/CUDA builds. Keep
-  ABI expectations and any version-specific behavior in line with 1.24.4.
+- The source ORT is pinned to `rel-1.32.0` so its headers and import lib match
+  the vendored ORT headers; do not float to a newer ORT without a header bump.
 - Unsupported nodes fall back to the CPU EP, so a DML session can still be
   mostly CPU-bound on a graph DML does not cover.
 - Put `DirectML.dll` next to `onnxruntime.dll` (and the PHP extension), not
