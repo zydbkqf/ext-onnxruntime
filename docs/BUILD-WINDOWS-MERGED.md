@@ -95,6 +95,21 @@ What that run still did **not** prove:
   system OpenMP (`-openmp`, `vcomp140.dll` from the VC++ redist); no separate
   OpenMP DLL was staged.
 
+### Second-run audit (run 49946527422, success)
+
+The staged SDK `lib/` held exactly the allow-list: `onnxruntime.dll`,
+`onnxruntime_providers_shared.dll`, `onnxruntime_providers_dnnl.dll`,
+`dnnl.dll`, `DirectML.dll`, `onnxruntime.lib`; no custom-op/probe/telemetry
+fixture or `libclang` leaked. The four ORT-built DLLs are PE32+ x64.
+
+One packaging defect was found: the DirectML NuGet restores one runtime DLL per
+architecture under `bin/<arch>-win` (`x64-win`, `x86-win`, `arm-win`,
+`arm64-win`), and the plain recursive first match staged the **arm-win**
+`DirectML.dll` (PE ARMv7, 16,401,440 bytes), which cannot load on x64 Windows.
+The staging step now filters `DirectML.dll` to the `x64-win` folder (commit
+`cc2fcfb`); the x64-win copy is PE32+ x64 (18,527,776 bytes). Re-run
+49961548637 re-audits the staged SDK.
+
 ## OpenVINO is deliberately not compiled in
 
 The existing OpenVINO support is the **external runtime-loaded plugin**
