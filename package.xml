@@ -14,9 +14,9 @@
   <email>denischeung@users.noreply.github.com</email>
   <active>yes</active>
  </lead>
- <date>2026-11-30</date>
+ <date>2026-12-17</date>
  <version>
-  <release>0.4.16</release>
+  <release>0.5.17</release>
   <api>0.4.0</api>
  </version>
  <stability>
@@ -24,7 +24,7 @@
   <api>beta</api>
  </stability>
  <license uri="https://opensource.org/licenses/MIT">MIT</license>
-<notes>0.4.16 is 0.4.15 plus bulk Tensor construction and a much faster array conversion path. Tensor::fromFlat() converts a flat PHP list into a rank-1 tensor and Tensor::reshape() reinterprets the shape metadata in place without copying the payload, so callers no longer have to build a nested array just to express a shape. Tensor::zeros(), Tensor::fill() and Tensor::random() build tensors natively; random() draws from mt19937_64 so the same seed produces the same values on every platform. fromArray() and fromFlat() now write a leaf list in one typed pass: one dtype dispatch per list, values written straight into the payload, and the readable element path assembled only when an error is raised - a 512x512 float32 conversion dropped from 13.4 ms to about 0.9 ms, and fromFlat() plus reshape() to about 0.55 ms (Apple silicon, PHP 8.6 CLI). The leaf writer walks any list instead of assuming packed storage: an array that once held a string key keeps its hash representation after the key is removed, while array_is_list() still returns true, and that layout used to be read as a packed array, so fromFlat() returned zeroed elements and string lists could read arbitrary zval slots; element writes now go through memcpy rather than a typed store into uint8_t storage, which also removes the strict-aliasing undefined behaviour from the float and double paths. Adds PHPT 046-049: flat-list conversion and its rejection paths, metadata-only reshape, the bulk constructors including same-seed reproducibility, and lists that lost their packed representation. fromBuffer()/fromStream() option errors now echo the option key as the caller wrote it - names are matched case-insensitively, so a "STD" key is reported as "STD" rather than "std" - and PHPT 045 covers that. package.xml now ships all 49 tests. Everything else is preserved.</notes>
+<notes>0.5.17 publishes the v1 cross-module core ABI and the Windows source-built merged ORT pipeline. Adds the public C header php_ort_core_api.h and core_api.cpp: satellite modules load the core C API table through struct_size, so a newer extension can be consumed by an older client as long as the required fields are covered; PHPT 050-052 cover the probe, the ABI chain, and struct-size validation. Routes the DNNL (oneDNN) and DirectML execution providers through typed appenders with provider-specific options and EP-device resolution; the DirectML appender is compiled in through extension cflags so a DirectML-enabled build is honored instead of being gated only by the generated header. The Windows release build compiles a merged ORT (CPU + DirectML + DNNL) from source in a two-stage pipeline, stages the SDK, allow-lists the staged runtime DLLs, and stages the x64-win DirectML.dll; the standalone DirectML NuGet variant workflow is dropped in favor of the source-built merged build. OpenVINO remains an external runtime plugin loaded at registration time. Everything else is preserved.</notes>
  <contents>
   <dir name="/">
    <file name="config.m4" role="src"/>
