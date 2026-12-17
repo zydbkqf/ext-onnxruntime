@@ -118,8 +118,18 @@ runs:
           $runtimeDlls += @("onnxruntime_providers_dnnl.dll", "dnnl.dll")
         }
         foreach ($name in $runtimeDlls) {
-          $match = Get-ChildItem -LiteralPath $buildDir -Recurse -Filter $name -File |
-            Select-Object -First 1
+          if ($name -eq "DirectML.dll") {
+            # The DirectML NuGet drops one runtime DLL per architecture under
+            # bin/<arch>-win (x64-win, x86-win, arm-win, arm64-win).  This
+            # pipeline targets x64, so pick the x64-win copy explicitly; a
+            # plain recursive first match would otherwise land on arm-win.
+            $match = Get-ChildItem -LiteralPath $buildDir -Recurse -Filter $name -File |
+              Where-Object { $_.FullName -match "x64-win" } |
+              Select-Object -First 1
+          } else {
+            $match = Get-ChildItem -LiteralPath $buildDir -Recurse -Filter $name -File |
+              Select-Object -First 1
+          }
           if (-not $match) {
             throw "Runtime DLL $name not found under $buildDir"
           }
