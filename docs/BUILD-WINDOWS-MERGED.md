@@ -44,7 +44,7 @@ dnnl.dll                        # oneDNN shared runtime
 DirectML.dll                    # DirectML redist 1.15.4
 ```
 
-## CI shape (first cut, not yet run on a runner)
+## CI shape
 
 Implemented as:
 
@@ -60,14 +60,40 @@ Stage 1 — source-build an ORT SDK on the Windows runner:
 - Public DML path restores `Microsoft.AI.DirectML 1.15.4` via NuGet (upstream
   default; no custom DirectML source build).
 - Stage an SDK directory the extension already consumes: `include/` (session
-  headers, flattened), `lib/onnxruntime.lib` (import lib); collect runtime DLLs
-  from the build tree.
+  headers, flattened), `lib/onnxruntime.lib` (import lib). Runtime DLLs are
+  copied by an explicit allow-list (the merged file set above); the source
+  build tree also produces test/fixture DLLs that must not ship.
 
 Stage 2 — build the PHP extension against that SDK:
 
 - `php-windows-builder/extension` with `--with-onnxruntime=DIR --with-directml`.
 - Package the PHP `php_onnxruntime.dll` plus every runtime DLL in the merged
   file set above. Assets carry the `-source` suffix.
+
+### First runner run (workflow run 49931574729, dispatch on `main`)
+
+What the green run confirmed:
+
+- The source build completed on `windows-2022` in about 14 minutes end to end
+  (checkout + configure + compile + stage); `onnxruntime.lib`, the five
+  runtime DLLs in the merged file set, and the session headers staged.
+- The DML provider built as a static `onnxruntime_providers_dml.lib` linked
+  into `onnxruntime.dll`; no separate DML provider DLL.
+- All 14 PHP matrix entries (8.0–8.6, x64, nts/ts) linked against the staged
+  `onnxruntime.lib` and produced `php_onnxruntime.dll`; no LNK failures.
+
+What that run still did **not** prove:
+
+- Runtime provider load. CI compiles and links only; a session-create with
+  DML and with DNNL selected still needs a real Windows check (device
+  enumeration, provider resolution, CPU fallback).
+- The allow-list was tightened after this run: the first staging pass copied
+  every `*.dll` in the build tree, pulling in custom-op samples, probe
+  fixtures, telemetry fakes and `libclang.dll`. The packaged ZIP contents
+  should be re-inspected on the next run.
+- Any VC++/OpenMP runtime DLL missing from the list. On MSVC oneDNN uses the
+  system OpenMP (`-openmp`, `vcomp140.dll` from the VC++ redist); no separate
+  OpenMP DLL was staged.
 
 ## OpenVINO is deliberately not compiled in
 
@@ -82,24 +108,19 @@ stock Windows runner cannot self-serve it. Keep OpenVINO as the external plugin
 until a separate OpenVINO toolkit provisioning is set up; do not add
 `--use_openvino` to the source build yet.
 
-## Open risks that need a real Windows runner
+## Remaining risks
 
-Cannot be settled from macOS; each must be confirmed on first CI run:
-
-1. **Runner capacity.** ORT source build pulls protobuf / eigen / onnx / abseil /
-   flatbuffers via FetchContent, plus the oneDNN ExternalProject and DirectX
-   headers. Check Windows runner disk free and link time against the 6 h job
-   limit.
-2. **oneDNN OpenMP runtime.** The DNNL provider is compiled with `DNNL_OPENMP`;
-   identify which OpenMP runtime ships with `dnnl.dll` on MSVC and make sure it
-   is packaged next to the provider DLL.
-3. **DNNL provider load against the same build.** The OrtApi Dnnl append must
+1. **Runner capacity.** Observed about 14 minutes on `windows-2022` for the
+   first source build (possibly warm runner cache); a cold build pulling
+   protobuf / eigen / onnx / abseil / flatbuffers plus the oneDNN
+   ExternalProject may be longer. Keep the job timeout and watch disk free.
+2. **DNNL provider load against the same build.** The OrtApi Dnnl append must
    resolve to the standalone provider at session creation; verify device
    enumeration and a session create with DNNL selected.
-4. **ABI/version alignment.** Keep the source ORT on `rel-1.32.0` so its headers
+3. **ABI/version alignment.** Keep the source ORT on `rel-1.32.0` so its headers
    and `onnxruntime.lib` match the vendored ORT headers; do not float to a newer
    ORT without a header bump.
-5. **DML-only fallback.** If DML graph partitioning fails at session create, the
+4. **DML-only fallback.** If DML graph partitioning fails at session create, the
    runtime should fall back to CPU EP cleanly (same behavior as the official
    DML package).
 

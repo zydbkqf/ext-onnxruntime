@@ -90,10 +90,11 @@ runs:
         ORT_SRC: ${{ github.workspace }}/ort-src
         ORT_CONFIG: ${{ inputs.config }}
         ORT_DEST: ${{ inputs.destination }}
+        ORT_USE_DML: ${{ inputs.use-dml }}
+        ORT_USE_DNNL: ${{ inputs.use-dnnl }}
       run: |
         $ErrorActionPreference = "Stop"
         $buildDir = Join-Path $env:ORT_SRC "build"
-        $configDir = Join-Path $buildDir $env:ORT_CONFIG
 
         $sdkInclude = Join-Path $env:ORT_DEST "include"
         $sdkLib = Join-Path $env:ORT_DEST "lib"
@@ -108,10 +109,21 @@ runs:
         }
         Copy-Item -LiteralPath $importLib.FullName -Destination (Join-Path $sdkLib "onnxruntime.lib") -Force
 
-        # Runtime DLLs (main runtime, shared provider, DNNL provider, oneDNN, DirectML).
-        # Collect every DLL produced under the build tree; the packaging step filters by name.
-        Get-ChildItem -LiteralPath $buildDir -Recurse -Filter "*.dll" -File | ForEach-Object {
-          Copy-Item -LiteralPath $_.FullName -Destination $sdkLib -Force
+        # Runtime DLLs shipped next to the PHP extension. The source build also
+        # emits test/fixture DLLs (custom-op samples, probe fixtures, telemetry
+        # fakes, libclang); this allow-list keeps only the deployed runtime.
+        $runtimeDlls = @("onnxruntime.dll", "onnxruntime_providers_shared.dll")
+        if ($env:ORT_USE_DML -eq "true") { $runtimeDlls += "DirectML.dll" }
+        if ($env:ORT_USE_DNNL -eq "true") {
+          $runtimeDlls += @("onnxruntime_providers_dnnl.dll", "dnnl.dll")
+        }
+        foreach ($name in $runtimeDlls) {
+          $match = Get-ChildItem -LiteralPath $buildDir -Recurse -Filter $name -File |
+            Select-Object -First 1
+          if (-not $match) {
+            throw "Runtime DLL $name not found under $buildDir"
+          }
+          Copy-Item -LiteralPath $match.FullName -Destination $sdkLib -Force
         }
 
         # Public C/C++ headers. The NuGet SDK flattens the session headers; the
