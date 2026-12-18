@@ -407,13 +407,13 @@ php -d extension=onnxruntime.so --ri onnxruntime
 
 `php --ri onnxruntime` should report extension version `0.5.17`. Use `php -n -d extension=...` to exclude unrelated ini settings while debugging.
 
-### PECL
+### Packaging channel
 
-Install the extension with PECL:
-
-```bash
-pecl install onnxruntime
-```
+The extension is **not published on PECL** — there is no `pecl install`
+target. It installs through PIE (Composer, from Packagist
+`zydbkqf/ext-onnxruntime`), or by downloading the prebuilt ZIP for your PHP
+version, architecture and ZTS/NTS mode from the GitHub release and copying the
+module and its runtime libraries into your PHP `extension_dir`.
 
 ### PIE (Composer)
 
