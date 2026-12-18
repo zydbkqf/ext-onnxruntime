@@ -8,7 +8,8 @@ standalone DNNL EP is a separate subgraph partitioner you only get from a
 source build.
 
 Related docs: [EP-CPU.md](EP-CPU.md), [EP-OPENVINO.md](EP-OPENVINO.md),
-[EP-CUDA.md](EP-CUDA.md).
+[EP-CUDA.md](EP-CUDA.md), [BUILD-LINUX-DNNL.md](BUILD-LINUX-DNNL.md)
+(step-by-step Linux source build, SDK staging, and benchmark walkthrough).
 
 ## What you need installed
 

@@ -1,0 +1,85 @@
+{
+  "model": "bge-m3 (XLM-RoBERTa, hidden 1024, 24 layers; model.onnx + model.onnx_data external data)",
+  "model_file": "/tmp/model.onnx",
+  "php_version": "8.5.12",
+  "extension_version": "0.5.17",
+  "onnxruntime_version": "1.32.0",
+  "onnxruntime_build": "source build with --use_dnnl (rel-1.32.0)",
+  "iterations": 20,
+  "warmup": 3,
+  "batch_size": 1,
+  "sequence_length": 8,
+  "input_shapes": {
+    "input_ids": [1, 8],
+    "attention_mask": [1, 8]
+  },
+  "host": {
+    "cpu": "Intel Xeon Platinum (KVM VM, 4 vCPU; AVX2/AVX512F/DQ/CD/BW/VL, no AMX)",
+    "ram_gib": 7.1,
+    "os": "Linux x86_64",
+    "php": "8.5.12 NTS (php:8.5-cli image)",
+    "openvino_plugin": "Intel.ML.OnnxRuntime.EP.OpenVINO 1.8.1 (linux-x64)",
+    "oneDNN": "v3.0.1, built from source alongside ORT"
+  },
+  "threads_1": {
+    "cpu": {
+      "mean_ms": 148.69686265,
+      "p50_ms": 150.059128,
+      "p95_ms": 158.955786,
+      "min_ms": 135.024551,
+      "max_ms": 160.157284
+    },
+    "dnnl": {
+      "mean_ms": 3072.2265573,
+      "p50_ms": 3017.036312,
+      "p95_ms": 3206.881399,
+      "min_ms": 2909.114673,
+      "max_ms": 3307.990497
+    },
+    "openvino": {
+      "mean_ms": 86.61204099999999,
+      "p50_ms": 86.362536,
+      "p95_ms": 88.292268,
+      "min_ms": 85.282438,
+      "max_ms": 89.908362
+    }
+  },
+  "threads_4": {
+    "cpu": {
+      "mean_ms": 220.25153235,
+      "p50_ms": 228.385294,
+      "p95_ms": 260.970767,
+      "min_ms": 164.069869,
+      "max_ms": 262.028907
+    },
+    "dnnl": {
+      "mean_ms": 3054.68106915,
+      "p50_ms": 3059.478625,
+      "p95_ms": 3119.975869,
+      "min_ms": 2871.218807,
+      "max_ms": 3209.900409
+    },
+    "openvino": {
+      "mean_ms": 89.14736235,
+      "p50_ms": 89.186652,
+      "p95_ms": 90.577111,
+      "min_ms": 88.0134,
+      "max_ms": 90.679735
+    }
+  },
+  "partition": {
+    "total_nodes": 81,
+    "dnnl": { "nodes": 29, "note": "MatMul subgraphs; the remaining 52 nodes fall back to CPU" },
+    "openvino": { "nodes": 1, "note": "1.8.1 plugin vs ORT 1.32 capability negotiation captures a single node; the rest run on CPU. The OpenVINO wall-time edge comes from its own TBB pool, not a full graph offload." }
+  },
+  "output_parity_cpu_vs_dnnl": {
+    "token_embeddings": { "n": 8192, "max_abs_diff": 0.014407, "cpu_norm": 52.5716 },
+    "sentence_embedding": { "n": 1024, "max_abs_diff": 0.001016, "cpu_norm": 1.0 },
+    "note": "Differences are normal GEMM-kernel floating-point variance; the DNNL result is numerically consistent with CPU."
+  },
+  "caveats": [
+    "CPU at 4 threads is slower than 1 thread on this guest: vCPU oversubscription plus thread-pool overhead.",
+    "DNNL is much slower on this transformer: the standalone EP covers few transformer ops, and the 29 MatMul partitions carry layout reorder / data-transfer overhead. The guest has no AMX, so BRGEMM falls back to AVX512/AVX2. The DNNL EP historically favors Conv/CNN workloads.",
+    "These are single-machine samples for the fixed batch above; rerun on deployment hardware."
+  ]
+}

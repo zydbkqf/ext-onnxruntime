@@ -1,0 +1,44 @@
+{
+  "model": "bge-m3 (XLM-RoBERTa, hidden 1024, 24 layers)",
+  "platform": "Windows 11 x64",
+  "machine": "Intel i5-12400F, NVIDIA RTX 3050",
+  "php_version": "8.6.0",
+  "php_ts": "ZTS",
+  "extension_version": "0.5.17",
+  "onnxruntime_version": "1.32.0",
+  "onnxruntime_build": "source-built merged ORT (CPU + DML + DNNL)",
+  "openvino_plugin": "Intel.ML.OnnxRuntime.EP.OpenVINO 1.8.1 (Windows x64)",
+  "batch_size": 1,
+  "sequence_length": 8,
+  "iterations": null,
+  "warmup": null,
+  "note": "On-device Windows probe recorded 2026-12-17; iteration and warmup counts were not retained. Rerun on the Windows host to reproduce the sample.",
+  "providers": {
+    "cpu": {
+      "mean_ms": 50.57,
+      "nodes": 711,
+      "speedup_vs_cpu": 1.0
+    },
+    "directml": {
+      "mean_ms": 25.18,
+      "nodes": 703,
+      "speedup_vs_cpu": 2.01
+    },
+    "dnnl": {
+      "mean_ms": 74.15,
+      "nodes": 29,
+      "speedup_vs_cpu": 0.68
+    },
+    "openvino_cpu": {
+      "mean_ms": 55.58,
+      "nodes": 1,
+      "speedup_vs_cpu": 0.91
+    },
+    "openvino_auto": {
+      "mean_ms": 59.519,
+      "nodes": null,
+      "speedup_vs_cpu": null
+    }
+  },
+  "partition_note": "DNNL takes 29 MatMul subgraphs; OpenVINO captures a single node on this model. Unsupported nodes fall back to the CPU EP."
+}

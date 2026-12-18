@@ -49,11 +49,14 @@
    <file name="benchmarks/results/windows-zts-openvino-ep.json" role="doc"/>
    <file name="benchmarks/results/linux-nts-openvino-ep-t1.json" role="doc"/>
    <file name="benchmarks/results/linux-nts-openvino-ep-t4.json" role="doc"/>
+   <file name="benchmarks/results/linux-nts-bge-m3.json" role="doc"/>
+   <file name="benchmarks/results/windows-zts-bge-m3.json" role="doc"/>
    <file name="docs/EP-CPU.md" role="doc"/>
    <file name="docs/EP-COREML.md" role="doc"/>
    <file name="docs/EP-CUDA.md" role="doc"/>
    <file name="docs/EP-DIRECTML.md" role="doc"/>
    <file name="docs/EP-DNNL.md" role="doc"/>
+   <file name="docs/BUILD-LINUX-DNNL.md" role="doc"/>
    <file name="docs/EP-OPENVINO.md" role="doc"/>
    <file name="docs/EXAMPLE-OPENVINO-YOLO-OCR.md" role="doc"/>
    <file name="docs/FREEBSD.md" role="doc"/>

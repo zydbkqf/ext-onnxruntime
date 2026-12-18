@@ -189,6 +189,42 @@ What these tables mean:
 The same caveat applies to the DNNL notes above: a provider that manages its own
 thread pool will look fast whenever the baseline is thread-limited.
 
+### bge-m3 encoder (CPU / DNNL / DirectML / OpenVINO)
+
+The bge-small tables above use the int8 QDQ model. The bge-m3 rows below use
+bge-m3 (XLM-RoBERTa, hidden 1024, 24 layers), batch 1, sequence 8. The Windows
+and Linux samples run on different CPUs/GPUs, so the two tables are not a
+controlled cross-platform comparison.
+
+**Windows 11 x64** — i5-12400F + RTX 3050, PHP 8.6.0 ZTS, ORT 1.32.0
+source-built merged (CPU + DML + DNNL), OpenVINO plugin 1.8.1. On-device probe
+recorded 2026-12-17; iteration and warmup counts were not retained.
+
+| Provider | Nodes | Mean | Speedup (vs CPU) |
+| --- | ---: | ---: | ---: |
+| CPU | 711 | 50.57 ms | 1.00× |
+| DirectML | 703 | 25.18 ms | 2.01× |
+| DNNL | 29 | 74.15 ms | 0.68× |
+| OpenVINO (CPU) | 1 | 55.58 ms | 0.91× |
+| OpenVINO (AUTO) | — | 59.519 ms | — |
+
+**Linux** — KVM VM on an Intel Xeon Platinum, 4 vCPU, AVX2/AVX512 (no AMX),
+PHP 8.5.12 NTS, ORT 1.32.0 source-built with `--use_dnnl`; OpenVINO plugin
+1.8.1 (`linux-x64`). Warmup 3, 20 measured runs.
+
+| Threads | CPU mean | DNNL mean | OpenVINO mean |
+| --- | ---: | ---: | ---: |
+| 1 | 148.7 ms | 3072.2 ms | 86.6 ms |
+| 4 | 220.3 ms | 3054.7 ms | 89.1 ms |
+
+Partition: 81 nodes total on the Linux run. DNNL takes 29 MatMul subgraphs (the
+other 52 fall back to CPU); OpenVINO captures 1 node and the rest run on CPU.
+The DNNL output matches CPU within normal GEMM float variance
+(`sentence_embedding` max abs diff 0.0010 on norm 1.00). On this transformer
+and guest the standalone DNNL EP is substantially slower than CPU; see
+[BUILD-LINUX-DNNL.md](../docs/BUILD-LINUX-DNNL.md) for the breakdown. Full JSON:
+`results/windows-zts-bge-m3.json`, `results/linux-nts-bge-m3.json`.
+
 ## Results
 
 macOS arm64, PHP 8.5.12 NTS (Homebrew), extension ORT 1.28.2, Python ORT
@@ -246,6 +282,8 @@ iterations, PHP 8.5.12 NTS extension 0.4.13):
 - `benchmarks/results/windows-zts-openvino-ep.json`
 - `benchmarks/results/linux-nts-openvino-ep-t1.json`
 - `benchmarks/results/linux-nts-openvino-ep-t4.json`
+- `benchmarks/results/linux-nts-bge-m3.json`
+- `benchmarks/results/windows-zts-bge-m3.json`
 
 Each file records `platform`, `machine`, `provider`, `model_file`, and the
 five percentile sets (mean/p50/p95/min/max) for every column, so a table row
