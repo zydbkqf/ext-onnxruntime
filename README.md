@@ -121,7 +121,11 @@ What has to sit next to the plugin, the Windows/Linux search paths, the CPU and
 CPU-budget caveat are all in `docs/EP-OPENVINO.md`, and a full image pipeline
 (GD -> YOLO11 -> PP-OCRv4, with per-stage timings) is in
 `docs/EXAMPLE-OPENVINO-YOLO-OCR.md`. The measured CPU-usage table is in
-`benchmarks/README.md`. `DNNLExecutionProvider` (oneDNN) is not part of Microsoft's prebuilt
+`benchmarks/README.md`. A higher-level `ort_vision` satellite extension (separate
+repo) wraps this same YOLO11 -> PP-OCRv4 path with C++ preprocess and head
+decoders; the core-only vs core+vision side-by-side walkthrough and measured
+timings are in the vision repo's
+[`EXAMPLE-CORE-VS-VISION-YOLO-OCR.md`](https://github.com/zydbkqf/ext-ort-vision/blob/main/docs/EXAMPLE-CORE-VS-VISION-YOLO-OCR.md). `DNNLExecutionProvider` (oneDNN) is not part of Microsoft's prebuilt
 packages; the CPU EP already uses oneDNN internally on x86, and the
 standalone DNNL EP needs a source-built ORT — see [`docs/EP-DNNL.md`](docs/EP-DNNL.md).
 
