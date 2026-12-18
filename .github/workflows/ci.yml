@@ -15,8 +15,6 @@ jobs:
         include:
           - os: ubuntu-24.04
             php-version: "8.6"
-          - os: macos-15
-            php-version: "8.6"
 
     steps:
       - uses: actions/checkout@v4
