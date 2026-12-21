@@ -14,9 +14,9 @@
   <email>denischeung@users.noreply.github.com</email>
   <active>yes</active>
  </lead>
- <date>2026-12-17</date>
+ <date>2026-12-21</date>
  <version>
-  <release>0.5.17</release>
+  <release>0.5.18</release>
   <api>0.4.0</api>
  </version>
  <stability>
@@ -24,7 +24,7 @@
   <api>beta</api>
  </stability>
  <license uri="https://opensource.org/licenses/MIT">MIT</license>
-<notes>0.5.17 publishes the v1 cross-module core ABI and the Windows source-built merged ORT pipeline. Adds the public C header php_ort_core_api.h and core_api.cpp: satellite modules load the core C API table through struct_size, so a newer extension can be consumed by an older client as long as the required fields are covered; PHPT 050-052 cover the probe, the ABI chain, and struct-size validation. Routes the DNNL (oneDNN) and DirectML execution providers through typed appenders with provider-specific options and EP-device resolution; the DirectML appender is compiled in through extension cflags so a DirectML-enabled build is honored instead of being gated only by the generated header. The Windows release build compiles a merged ORT (CPU + DirectML + DNNL) from source in a two-stage pipeline, stages the SDK, allow-lists the staged runtime DLLs, and stages the x64-win DirectML.dll; the standalone DirectML NuGet variant workflow is dropped in favor of the source-built merged build. OpenVINO remains an external runtime plugin loaded at registration time. Everything else is preserved.</notes>
+<notes>0.5.18 fixes the public C header php_ort_core_api.h not being installed into the PHP include-dir on make install: the config.m4 header-install path was passed as an absolute source path, which misaligned the install-headers rule's source lookup and silently dropped the copy. The path is now relative to the source root, so the header lands under include-dir/include and satellite extensions (vision/text) can locate the v1 ABI header when configuring against an installed core. The cross-module ABI remains v1; everything else is preserved.</notes>
  <contents>
   <dir name="/">
    <file name="config.m4" role="src"/>

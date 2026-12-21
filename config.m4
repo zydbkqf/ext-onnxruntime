@@ -628,6 +628,6 @@ PHP_NEW_EXTENSION([onnxruntime],
   [$ext_shared],,
   [-std=c++17 -DZEND_ENABLE_STATIC_TSRMLS_CACHE=1])
 
-PHP_INSTALL_HEADERS([$abs_srcdir/include], [php_ort_core_api.h])
+PHP_INSTALL_HEADERS([include], [php_ort_core_api.h])
 
 fi
