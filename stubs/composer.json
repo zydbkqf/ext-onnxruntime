@@ -1,0 +1,32 @@
+{
+    "name": "zydbkqf/ext-onnxruntime-stubs",
+    "type": "library",
+    "description": "IDE and static-analysis stubs for the onnxruntime PHP extension (OnnxRuntime\\ namespace).",
+    "license": "MIT",
+    "keywords": [
+        "onnx",
+        "onnxruntime",
+        "stubs",
+        "phpstorm",
+        "phpstan",
+        "psalm"
+    ],
+    "authors": [
+        {
+            "name": "Denis Cheung",
+            "email": "zydbkqf@gmail.com"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/zydbkqf/ext-onnxruntime/issues",
+        "source": "https://github.com/zydbkqf/ext-onnxruntime"
+    },
+    "require": {
+        "php": ">=8.0 <8.7"
+    },
+    "autoload": {
+        "psr-4": {
+            "OnnxRuntime\\": "OnnxRuntime/"
+        }
+    }
+}
